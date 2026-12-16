@@ -9,7 +9,7 @@ authors:
     given-names: Antonio
     affiliation: Northeastern University
 date-released: 2026-12-16
-version: 2.0.0
+version: 1.0.0
 license: MIT
 repository-code: "https://github.com/AntonioTagliatti/Olympiad-AI"
 keywords: [large language models, mathematical reasoning, GRPO, RLVR, QLoRA, supervised fine-tuning]

@@ -2,7 +2,7 @@
 
     python scripts/plot_results.py [--csv results/reported_results.csv] [--out docs/figures]
 
-Writes results.png and results.svg, and prints a Markdown table with
+Writes results.png, and prints a Markdown table with
 intervals (pass@1 and maj@8). Needs matplotlib (`pip install -e ".[plots]"`).
 """
 
@@ -99,8 +99,7 @@ def plot(rows: list[dict], out: Path) -> None:
     fig.legend(handles=handles, loc="lower center", ncol=5, frameon=False, fontsize=9)
     fig.tight_layout(rect=(0, 0.07, 1, 1))
     out.mkdir(parents=True, exist_ok=True)
-    for ext in ("png", "svg"):
-        fig.savefig(out / f"results.{ext}", dpi=200, bbox_inches="tight")
+    fig.savefig(out / "results.png", dpi=200, bbox_inches="tight")
 
 
 def main() -> None:

@@ -90,7 +90,7 @@ The released repository includes a CPU-only script that measures this overlap on
 \begin{itemize}[leftmargin=1.6em]
   \item \textbf{Native format of the models.} Qwen3-8B is a hybrid ``thinking'' model; we prompted it with a raw text template rather than its chat template and allowed 512 new tokens, far below its typical reasoning length. DeepSeekMath-7B-Instruct likewise has its own chat format. Zero-shot numbers should be read as ``under this format and budget'', not as the models' capabilities.
   \item \textbf{Hyperparameter-search split.} The search script scores trials with the evaluation stage, whose default split is \texttt{test}. Which split the trials actually used is not recorded; if it was \texttt{test}, the learning-rate choice carries a small selection bias.
-  \item \textbf{Mining prompt.} Mining sampled from the bare problem block, without the system prompt used in evaluation and GRPO, and decoded prompt and completion together, so the last-integer fallback could pick up a number from the problem statement. Both are fixed in the released code.
+  \item \textbf{Mining prompt.} Mining sampled from the bare problem block, without the system prompt used in evaluation and GRPO, and decoded prompt and completion together, so the last-integer fallback could pick up a number from the problem statement. The decoding issue is fixed in the released code; the prompt difference is kept by default for v1 parity and can be switched off with \texttt{mine.use\_system\_prompt}.
   \item \textbf{Shared output folder.} The 150- and 450-problem Qwen GRPO runs wrote to the same checkpoint directory. Both were evaluated (\cref{tab:main} reports both), so the reported numbers are unaffected; only the checkpoint now on disk is ambiguous.
 \end{itemize}
 

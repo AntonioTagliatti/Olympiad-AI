@@ -16,7 +16,7 @@ Each model was scored on 50 problems (`max_items: 50`). With a binomial proporti
 | 0.32 (DeepSeek-Math base) | 16/50 | 0.21 - 0.46 |
 | 0.36 (best Qwen maj@8) | 18/50 | 0.24 - 0.50 |
 
-The headline Qwen gain from 0.18 to 0.30 is 6 problems. On paired data the exact McNemar p-value is 0.03 if all 6 are pure gains (6-0), 0.07 at 7-1 and 0.11 at 8-2. Whether the gain is significant therefore depends on per-problem results that v1 did not save. The maj@8 gain from 0.32 to 0.36 is 2 problems and is noise. The large effects are the robust ones: SFT V2 collapsing to 0-6%, and GRPO recovering to 26-30%.
+The headline Qwen gain from 0.18 to 0.30 is 6 problems. On paired data the exact McNemar p-value is 0.03 if all 6 are pure gains (6–0 discordant pairs), 0.07 at 7–1 and 0.11 at 8–2. Whether the gain is significant therefore depends on per-problem results that v1 did not save. The maj@8 gain from 0.32 to 0.36 is 2 problems and is noise. The large effects are the robust ones: SFT V2 collapsing to 0–6%, and GRPO lifting every SFT V2 checkpoint (to 0.12–0.30).
 
 Differences of a few problems between models are within noise. All models were scored on the *same* 50 problems, so a paired test (exact McNemar on per-problem right/wrong) is the right comparison and is much more sensitive than comparing two intervals. v1 saved only aggregate metrics. v2 also writes `evaluation_problems_<label>.jsonl` with per-problem predictions, and `evaluation/metrics.py` implements the test.
 
@@ -62,9 +62,9 @@ SFT examples were truncated at 2048 tokens (Qwen) or 1024 tokens (DeepSeek-Math)
 
 ### A6. SFT V2 collapsed accuracy
 
-The biggest effect in the results is not from RL. SFT V2 (quality-filtered data, completion-only loss, custom collator) cut Qwen from 0.18 to 0.06 pass@1 and DeepSeek-Math from 0.32 to 0.00. The numbers are identical for quality 1-3 and quality 1-10, so the recipe was the cause, not data quality.
+The biggest effect in the results is not from RL. SFT V2 (quality-filtered data, completion-only loss, custom collator) cut Qwen from 0.18 to 0.06 pass@1 and DeepSeek-Math from 0.32 to 0.00. The numbers are identical for quality 1-3 and quality 1-10, which points at the recipe rather than data quality.
 
-**Most likely cause, confirmed in the code: no end-of-sequence token.** V2 SFT tokenizes `prompt + reasoning + "\nFINAL_ANSWER: n"` with `add_special_tokens=False` and never appends EOS. The model is never shown where an answer *ends*. At evaluation, greedy decoding therefore keeps going past the answer, typically with another `Problem: ... FINAL_ANSWER: m` block, until it hits the 512-token limit. The evaluator takes the **last** `FINAL_ANSWER:` in the output, so it scores an answer to a problem the model made up. This fits the reported metrics: average format validity stayed high (0.92 pass@1, 0.94 per sample in the final presentation) while accuracy collapsed. The outputs were well-formed but answered the wrong question.
+**Most likely cause: no end-of-sequence token.** The bug is confirmed in the code; its effect on the scores is inferred, since v1 kept no raw generations in the repo. V2 SFT tokenizes `prompt + reasoning + "\nFINAL_ANSWER: n"` with `add_special_tokens=False` and never appends EOS. The model is never shown where an answer *ends*. At evaluation, greedy decoding therefore keeps going past the answer, typically with another `Problem: ... FINAL_ANSWER: m` block, until it hits the 512-token limit. The evaluator takes the **last** `FINAL_ANSWER:` in the output, so it scores an answer to a problem the model made up. This fits the reported metrics: average format validity stayed high (0.92 pass@1, 0.94 per sample in the final presentation) while accuracy collapsed. The outputs were well-formed but answered the wrong question.
 
 GRPO's correctness reward fixes this from the other side. The v1 reward read the **first** `FINAL_ANSWER:` (B2), and completions were capped at 256 tokens, so the policy was rewarded for putting a correct answer early. That fits GRPO recovering most of the loss.
 
@@ -79,7 +79,7 @@ Contributing factors:
 
 ### A7. The learning rate was selected on the test split
 
-v1's Optuna script scored each trial with the evaluation stage, and the evaluation split defaults to `test`. Trials were scored on the first 100 test rows and pass@1, and the final results use the first 50 rows of the same split. So the 50 evaluation problems were part of the tuning objective. Only one hyperparameter carried over (the learning rate, $`1.80\times10^{-5}`$) and the search was small, so the bias is probably modest. Still, it is selection on the test set, and SFT results should be read as slightly optimistic. **Fixed in v2:** `tune_sft(..., split="val")` is the default.
+v1's Optuna script scored each trial with the evaluation stage, whose split defaults to `test` (`aimo3/scripts/evaluate.py`). The base `evaluate.yaml` the trials read was not saved, so the split cannot be confirmed, but unless it overrode the default, trials were scored on the first 100 test rows while the final results use the first 50 rows of the same split. In that case the 50 evaluation problems were part of the tuning objective. Only one hyperparameter carried over (the learning rate, $`1.80\times10^{-5}`$) and the search was small, so the bias is probably modest. Still, it is selection on the test set, and SFT results should be read as slightly optimistic. **Fixed in v2:** `tune_sft(..., split="val")` is the default.
 
 ### A8. "50 problems" means 50 rows
 
@@ -87,7 +87,7 @@ Evaluation takes the first 50 *rows* of the test split without deduplicating by 
 
 ### A9. Provenance of the SFT V1 checkpoints
 
-The report describes SFT V1 as 100k rows, no quality filter, split 80/10/10. The archived configs that produce `sft_*_exp2` point to experiment `exp2`, which `data.yaml` defines as 50k rows with quality ratings 1-5 and a 70/10/10/10 split. V1 mining also reads a `val2` split from `splits/100000`, which would not exist under an 80/10/10 split. The V1 checkpoints may come from an earlier code version (the `snapshot-2026-03-31` branch the report mentions). The README follows the report. **Cheap check:** the `run_metadata.json` saved next to each `sft_*_exp2` checkpoint on Drive records the data path and experiment.
+The report describes SFT V1 as 100k rows, no quality filter, split 80/10/10. The v1 configs (tag `v1-colab`) that produce `sft_*_exp2` point to experiment `exp2`, which `data.yaml` defines as 50k rows with quality ratings 1-5 and a 70/10/10/10 split. V1 mining also reads a `val2` split from `splits/100000`, which would not exist under an 80/10/10 split. The V1 checkpoints may come from an earlier code version (the `snapshot-2026-03-31` branch the report mentions). The README follows the report. **Cheap check:** the `run_metadata.json` saved next to each `sft_*_exp2` checkpoint on Drive records the data path and experiment.
 
 ## B. Code issues found and fixed in v2
 
@@ -100,17 +100,17 @@ The report describes SFT V1 as 100k rows, no quality filter, split 80/10/10. The
 | B5 | Mining generated the k samples one at a time | About k× slower than needed | One `generate` call with `num_return_sequences=k` |
 | B6 | `solve.py` truncated a generation at the first token with max probability < 0.1 | Could cut off the answer line | Removed |
 | B7 | Evaluation always loaded with `ignore_mismatched_sizes=True` | Silently re-initializes any weights whose shapes differ | Retries with the flag only after a shape error, and logs a warning |
-| B8 | 34 YAML files, about 90% identical, with hard-coded Colab paths and copy-pasted comments | Easy to run the wrong config. `grpo_qwen_exp1` was written by two different runs | `base.yaml` + 7 short run files, path templates, `${ENV:default}` roots |
-| B9 | Notebooks: outputs stripped but Colab widget state kept (about 90% of the bytes), clone URL pointing at a fork | 1 MB of noise, notebooks not runnable from this repo | 4 clean notebooks plus `scripts/clean_notebooks.py`; history in `notebooks/archive/` |
-| B10 | No tests, packaging, CI or `.gitignore` (the README said there was one), `.DS_Store` committed | | `pyproject.toml`, 75 unit tests, an opt-in end-to-end CPU smoke test, GitHub Actions |
-| B11 | `helpers.get_repo_root()` returned `aimo3/`, not the repository root | Misleading name | Removed; configs resolve paths relative to the file |
-| B12 | The mined `vote_counts` column was a dict with varying keys | Arrow struct schema problems | Stored as a JSON string |
-| B14 | Optuna trials scored on the test split | Learning rate selected on the evaluation problems (A7) | Tunes on `val` by default |
-| B13 | V2 SFT targets had no EOS token | The model never learned to stop after the answer. Most likely cause of the SFT V2 collapse (A6) | `append_eos: true`, tested |
+| B8 | 34 YAML files, about 90% identical, with hard-coded Colab paths and copy-pasted comments | Easy to run the wrong config. `grpo_qwen_exp1` was written by two different runs | `base.yaml` + 5 short run files, path templates, `${ENV:default}` roots |
+| B9 | Notebooks: outputs stripped but Colab widget state kept (about 90% of the bytes), clone URL pointing at a fork | 1 MB of noise, notebooks not runnable from this repo | 4 clean notebooks, `nbstripout` pre-commit hook; originals at tag `v1-colab` |
+| B10 | No tests, packaging or CI | Behaviour could change silently | `pyproject.toml`, unit tests, an opt-in end-to-end CPU smoke test, GitHub Actions |
+| B11 | The mined `vote_counts` column was a dict with varying keys | Arrow struct schema problems | Stored as a JSON string |
+| B12 | V2 SFT targets had no EOS token | The model never learned to stop after the answer. Most likely cause of the SFT V2 collapse (A6) | `append_eos: true`, tested |
+| B13 | Optuna trials probably scored on the test split | Learning rate selected on the evaluation problems (A7) | Tunes on `val` by default |
+| B14 | Mining prompted without the system prompt used in SFT and evaluation | Mined difficulty measured under a slightly different prompt | Documented; kept for v1 parity (`mine.use_system_prompt`) |
 
-Changes B2-B4 and B13 alter behaviour relative to the v1 runs. They are bug fixes, but rerunning v2 will not reproduce v1 numbers bit-for-bit. Everything else (prompt bytes, quality rating, split membership, hyperparameters, paths) is pinned to v1 by regression tests in `tests/`.
+Changes B2–B4 and B12 alter behaviour relative to the v1 runs. They are bug fixes, but rerunning v2 will not reproduce v1 numbers bit-for-bit. Everything else (prompt bytes, quality rating, split membership, hyperparameters, paths) is pinned to v1 by regression tests in `tests/`.
 
-## C. What I would do differently
+## C. What we would do differently
 
 1. **Decide the evaluation protocol first.** Fix the test set, its size and the statistical test before training anything, and keep it untouched.
 2. **Run a pilot before a sweep.** One model, one data setting, carried all the way through SFT → GRPO with RL health metrics logged, then widen to the 2×2 grid.

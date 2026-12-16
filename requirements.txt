@@ -1,5 +1,0 @@
-# Minimal install for the pure-Python parts (configs, answer parsing, rewards, tests):
-#   pip install -e ".[dev]"
-# Full GPU stack:
-#   pip install -e ".[train]"        (or: pip install -r requirements-colab.txt)
--e .[train]

@@ -18,13 +18,14 @@ import logging
 import os
 from collections.abc import Iterable
 
-from .filters import CONTROL_KEYS, drop_reason, keep_row, split_by_problem
+from .filters import drop_reason, keep_row, split_by_problem
 from .quality import RATING_COLUMN, reasoning_quality_rating
 
 log = logging.getLogger(__name__)
 
 
 def splits_dir(root: str, experiment: str, n: int) -> str:
+    # Must match paths.splits in configs/base.yaml.
     return os.path.join(root, "processed_splits", "omr_aimo3", "splits", experiment, str(n))
 
 
@@ -102,4 +103,4 @@ def prepare(data_cfg: dict, root: str, experiments: Iterable[str] | None = None)
     return outputs
 
 
-__all__ = ["prepare", "load_filtered", "splits_dir", "CONTROL_KEYS"]
+__all__ = ["prepare", "load_filtered", "splits_dir"]

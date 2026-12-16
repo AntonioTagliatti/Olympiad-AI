@@ -84,7 +84,7 @@ on the $`q, k, v, o`$, gate, up and down projections, with dropout 0.05. Only $`
 
 **Optimization.** AdamW with learning rate $`\eta = 1.80\times10^{-5}`$, 50 warmup steps, effective batch size 8 (1 × 8 accumulation), 1 epoch. Early stopping uses val loss (patience 3, evaluated every 500 steps), and the best checkpoint is restored.
 
-**Hyperparameter search** ([`training/tune.py`](../src/olympiad_ai/training/tune.py)). Optuna TPE over $`\eta\in[10^{-5}, 5\times10^{-5}]`$ (log scale), gradient accumulation $`\in\lbrace 4,8,16\rbrace`$, $`L_{\max}\in\lbrace 1024,1536,2048\rbrace`$ and warmup $`\in\lbrace 10,50,100\rbrace`$. The objective was validation pass@1 on 100 problems, or maj@8 on 50.
+**Hyperparameter search** ([`training/tune.py`](../src/olympiad_ai/training/tune.py)). Optuna TPE over $`\eta\in[10^{-5}, 5\times10^{-5}]`$ (log scale), gradient accumulation $`\in\lbrace 4,8,16\rbrace`$, $`L_{\max}\in\lbrace 1024,1536,2048\rbrace`$ and warmup $`\in\lbrace 10,50,100\rbrace`$. The objective was pass@1 on 100 problems (or maj@8 on 50). v1 most likely scored it on the test split ([postmortem A7](postmortem.md#a7-the-learning-rate-was-selected-on-the-test-split)); v2 scores it on `val`.
 
 ## 5. Failure mining ([`evaluation/mine.py`](../src/olympiad_ai/evaluation/mine.py))
 
