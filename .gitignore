@@ -7,12 +7,12 @@ __pycache__/
 .ruff_cache/
 
 # Data, checkpoints and run outputs (live on Drive / $OLYMPIAD_ROOT)
-data/
-pdf_data/
-models/
-runs/
-rl_train/
-processed_splits/
+/data/
+/pdf_data/
+/models/
+/runs/
+/rl_train/
+/processed_splits/
 *.safetensors
 *.bin
 

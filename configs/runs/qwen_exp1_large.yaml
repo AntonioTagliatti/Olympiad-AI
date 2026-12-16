@@ -1,0 +1,15 @@
+# Qwen x exp1 with 3x more mined RL prompts (450 instead of 150).
+# Reuses the qwen_exp1 SFT checkpoint and splits.
+# Note: in v1 this run wrote to models/grpo_qwen_exp1 (same folder as the
+# regular exp1 run); it now gets its own folder.
+extends: qwen_exp1.yaml
+
+run:
+  name: qwen_exp1_large
+
+paths:
+  mined: "{root}/rl_train/mined_qwen_large"
+  grpo_model: "{root}/models/grpo_qwen_exp1_large"
+
+mine:
+  max_items: 450
