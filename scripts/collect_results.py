@@ -96,7 +96,9 @@ def main() -> None:
         lines += ["", "# Failure mining", "", "| Report | Mined / total | Reasons |", "|---|---|---|"]
         for p, m in mines:
             s = m.get("stats", {})
-            lines.append(f"| {p.stem} | {s.get('mined_examples')} / {s.get('total_examples')} | {s.get('reasons_count')} |")
+            lines.append(
+                f"| {p.stem} | {s.get('mined_examples')} / {s.get('total_examples')} | {s.get('reasons_count')} |"
+            )
     (args.out / "RESULTS.md").write_text("\n".join(lines) + "\n")
     print("\n".join(lines))
     print(f"\nWrote {args.out / 'summary.csv'} and {args.out / 'RESULTS.md'}")

@@ -8,11 +8,15 @@ These notes come from a full review of the v1 code (tag `v1-colab`) during the v
 
 Each model was scored on 50 problems (`max_items: 50`). With a binomial proportion at n = 50:
 
-| Observed accuracy | 95% Wilson interval |
-|---|---|
-| 4% (2/50) | 1.1% - 13.5% |
-| 10% (5/50) | 4.3% - 21.4% |
-| 20% (10/50) | 11.2% - 33.0% |
+| Reported accuracy | Problems | 95% Wilson interval |
+|---|---|---|
+| 0.06 (Qwen SFT V2) | 3/50 | 0.02 - 0.16 |
+| 0.18 (Qwen base) | 9/50 | 0.10 - 0.31 |
+| 0.30 (best Qwen GRPO) | 15/50 | 0.19 - 0.44 |
+| 0.32 (DeepSeek-Math base) | 16/50 | 0.21 - 0.46 |
+| 0.36 (best Qwen maj@8) | 18/50 | 0.24 - 0.50 |
+
+The headline Qwen gain from 0.18 to 0.30 is 6 problems. On paired data the exact McNemar p-value is 0.03 if all 6 are pure gains (6-0), 0.07 at 7-1 and 0.11 at 8-2. Whether the gain is significant therefore depends on per-problem results that v1 did not save. The maj@8 gain from 0.32 to 0.36 is 2 problems and is noise. The large effects are the robust ones: SFT V2 collapsing to 0-6%, and GRPO recovering to 26-30%.
 
 Differences of a few problems between models are within noise. All models were scored on the *same* 50 problems, so a paired test (exact McNemar on per-problem right/wrong) is the right comparison and is much more sensitive than comparing two intervals. v1 saved only aggregate metrics. v2 also writes `evaluation_problems_<label>.jsonl` with per-problem predictions, and `evaluation/metrics.py` implements the test.
 
@@ -20,7 +24,7 @@ Differences of a few problems between models are within noise. All models were s
 
 ### A2. Possible overlap between the evaluation set and SFT training data
 
-Every v1 evaluation config reads the `test` split of `processed_splits/omr_aimo3/splits/100000`, a dataset prepared earlier than (and separately from) the exp1/exp3 SFT data in `splits/exp{1,3}/50000`. Each prepared dataset is internally split by problem, but nothing guarantees that the 100000 test problems are absent from the exp1/exp3 *train* splits. Any overlapping problems would inflate the SFT (and GRPO) scores.
+Every v1 evaluation config reads the `test` split of `processed_splits/omr_aimo3/splits/100000`. That is the 100k dataset of the SFT V1 pipeline. According to the report, the V1 models trained on its train split, so they are evaluated on held-out problems. The SFT V2 models (exp1/exp3) trained on `splits/exp{1,3}/50000`, which was prepared separately, after quality filtering. Each prepared dataset is internally split by problem, but nothing guarantees that the 100000 test problems are absent from the exp1/exp3 *train* splits. Any overlapping problems would inflate the V2 SFT and GRPO scores. Since V2 SFT scored 0-6%, contamination clearly did not drive those numbers, but it could flatter the V2 → GRPO rows, which include the best Qwen result.
 
 **Cheap check (CPU, minutes):**
 
@@ -54,6 +58,23 @@ Qwen3-8B is a hybrid "thinking" model. v1 prompted it with a raw text template, 
 
 SFT examples were truncated at 2048 tokens (Qwen) or 1024 tokens (DeepSeek-Math) with plain right-truncation. For long solutions the `FINAL_ANSWER:` line, the most important part, is cut off. exp1 is mostly unaffected because its quality filter rewards solutions of 120-2200 characters. exp3 keeps long solutions. **Next time:** drop or shorten over-length examples instead of truncating them.
 
+### A6. SFT V2 collapsed accuracy
+
+The biggest effect in the results is not from RL. SFT V2 (quality-filtered data, completion-only loss, custom collator) cut Qwen from 0.18 to 0.06 pass@1 and DeepSeek-Math from 0.32 to 0.00. The numbers are identical for quality 1-3 and quality 1-10, so the recipe was the cause, not data quality.
+
+**Most likely cause, confirmed in the code: no end-of-sequence token.** V2 SFT tokenizes `prompt + reasoning + "\nFINAL_ANSWER: n"` with `add_special_tokens=False` and never appends EOS. The model is never shown where an answer *ends*. At evaluation, greedy decoding therefore keeps going past the answer, typically with another `Problem: ... FINAL_ANSWER: m` block, until it hits the 512-token limit. The evaluator takes the **last** `FINAL_ANSWER:` in the output, so it scores an answer to a problem the model made up. This fits the reported metrics: average format validity stayed high (0.92 pass@1, 0.94 per sample in the final presentation) while accuracy collapsed. The outputs were well-formed but answered the wrong question.
+
+GRPO's correctness reward fixes this from the other side. The v1 reward read the **first** `FINAL_ANSWER:` (B2), and completions were capped at 256 tokens, so the policy was rewarded for putting a correct answer early. That fits GRPO recovering most of the loss.
+
+Contributing factors:
+
+- **Answer-line truncation (A5).** Over-length targets lose the `FINAL_ANSWER:` line entirely. The quality rating gives only 10 of 100 points for length, so even exp1 keeps long solutions.
+- **Length mismatch.** OpenMathReasoning traces are long and evaluation allows 512 new tokens.
+
+**Fixed in v2:** `sft.training.append_eos: true` (default) ends every untruncated example with EOS. Truncated examples get no EOS, so the model is not taught to stop mid-solution. Tested in `tests/test_sft_tokenize.py`. Set it to `false` to reproduce v1.
+
+**Cheap check, no training needed:** if the v1 evaluation reports or per-sample logs on Drive contain raw generations, look at a few from `sft_*_exp1`. With this bug the text continues after the first `FINAL_ANSWER:` line.
+
 ## B. Code issues found and fixed in v2
 
 | # | v1 behaviour | Effect | v2 |
@@ -67,11 +88,12 @@ SFT examples were truncated at 2048 tokens (Qwen) or 1024 tokens (DeepSeek-Math)
 | B7 | Evaluation always loaded with `ignore_mismatched_sizes=True` | Silently re-initializes any weights whose shapes differ | Retries with the flag only after a shape error, and logs a warning |
 | B8 | 34 YAML files, about 90% identical, with hard-coded Colab paths and copy-pasted comments | Easy to run the wrong config. `grpo_qwen_exp1` was written by two different runs | `base.yaml` + 7 short run files, path templates, `${ENV:default}` roots |
 | B9 | Notebooks: outputs stripped but Colab widget state kept (about 90% of the bytes), clone URL pointing at a fork | 1 MB of noise, notebooks not runnable from this repo | 4 clean notebooks plus `scripts/clean_notebooks.py`; history in `notebooks/archive/` |
-| B10 | No tests, packaging, CI or `.gitignore` (the README said there was one), `.DS_Store` committed | | `pyproject.toml`, 70 unit tests, an opt-in end-to-end CPU smoke test, GitHub Actions |
+| B10 | No tests, packaging, CI or `.gitignore` (the README said there was one), `.DS_Store` committed | | `pyproject.toml`, 73 unit tests, an opt-in end-to-end CPU smoke test, GitHub Actions |
 | B11 | `helpers.get_repo_root()` returned `aimo3/`, not the repository root | Misleading name | Removed; configs resolve paths relative to the file |
 | B12 | The mined `vote_counts` column was a dict with varying keys | Arrow struct schema problems | Stored as a JSON string |
+| B13 | V2 SFT targets had no EOS token | The model never learned to stop after the answer. Most likely cause of the SFT V2 collapse (A6) | `append_eos: true`, tested |
 
-Changes B2-B4 alter behaviour relative to the v1 runs. They are bug fixes, but rerunning v2 will not reproduce v1 numbers bit-for-bit. Everything else (prompt bytes, quality rating, split membership, hyperparameters, paths) is pinned to v1 by regression tests in `tests/`.
+Changes B2-B4 and B13 alter behaviour relative to the v1 runs. They are bug fixes, but rerunning v2 will not reproduce v1 numbers bit-for-bit. Everything else (prompt bytes, quality rating, split membership, hyperparameters, paths) is pinned to v1 by regression tests in `tests/`.
 
 ## C. What I would do differently
 

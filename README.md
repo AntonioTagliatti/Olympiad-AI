@@ -4,22 +4,39 @@
 
 This project fine-tunes open 7-8B LLMs (**Qwen3-8B** and **DeepSeek-Math-7B-Instruct**) to solve olympiad-style math problems with integer answers, in the format of the [AI Mathematical Olympiad (AIMO) Progress Prize](https://www.kaggle.com/competitions/ai-mathematical-olympiad-progress-prize-3). The pipeline has two stages: supervised fine-tuning (QLoRA), then reinforcement learning with verifiable rewards (GRPO) on problems mined from the model's own failures.
 
-*Antonio Tagliatti & Lauren Proctor. Training ran on Colab A100/H100 GPUs.*
+*Antonio Tagliatti & Lauren Proctor, DS 5500 Capstone, Northeastern University (Khoury College), 2026. Antonio built the failure-mining and GRPO stages, ran the hyperparameter tuning and experiment management, and did the v2 restructure of this repository. Lauren built data preprocessing, splitting, the SFT pipelines and evaluation. Training ran on Colab A100/H100 GPUs.*
 
 ## Results
 
-> **TODO (Antonio):** fill this in with `python scripts/collect_results.py <Drive>/Experimentation/runs`, which writes `results/RESULTS.md`, then paste the main rows here.
+Accuracy on the same 50 held-out test problems for every model. Numbers are from the final project report (Tables 4-5).
 
-| Model | Data | Base (zero-shot) | + SFT | + SFT + GRPO | GRPO only (no SFT) |
-|---|---|---|---|---|---|
-| Qwen3-8B | exp1 (quality 1-3) | | | | |
-| Qwen3-8B | exp3 (unfiltered) | | | | |
-| DeepSeek-Math-7B | exp1 | | | | |
-| DeepSeek-Math-7B | exp3 | | | | |
+| Qwen3-8B | pass@1 | maj@8 |
+|---|---|---|
+| Base model, zero-shot | 0.18 | 0.32 |
+| SFT V1 (unfiltered data) | 0.18 | 0.16 |
+| SFT V1 → GRPO (≈250 mined problems) | **0.30** | 0.32 |
+| SFT V2, quality 1-3 / 1-10 | 0.06 / 0.06 | 0.10 / 0.10 |
+| SFT V2 → GRPO, quality 1-3 (≈150 mined) | 0.26 | 0.34 |
+| SFT V2 → GRPO, quality 1-10 (≈150 mined) | 0.18 | 0.26 |
+| SFT V2 → GRPO, quality 1-3 (≈450 mined) | **0.30** | **0.36** |
 
-*maj@8 accuracy on 50 held-out problems, with 95% Wilson intervals. At n = 50 one problem is worth 2 points, so intervals are about ±10 points wide.*
+| DeepSeek-Math-7B-Instruct | pass@1 | maj@8 |
+|---|---|---|
+| Base model, zero-shot | **0.32** | **0.30** |
+| SFT V1 | 0.12 | 0.20 |
+| SFT V1 → GRPO (≈250 mined) | 0.18 | 0.18 |
+| SFT V2, quality 1-3 / 1-10 | 0.00 / 0.00 | 0.04 / 0.10 |
+| SFT V2 → GRPO, quality 1-3 | 0.12 | 0.26 |
+| SFT V2 → GRPO, quality 1-10 | 0.12 | 0.20 |
 
-**Main observation.** SFT on OpenMathReasoning solutions *lowered* accuracy compared with the base models. GRPO starting from the SFT checkpoint recovered that loss and ended above the base model. An early prototype explains why RL was added: DeepSeek-Math-7B after SFT on 1,000 examples scored **4% pass@1 and 6-8% maj@8**, even though it produced a well-formed answer **100%** of the time. SFT taught the model the output format but not how to solve the problems.
+**What the results show**
+
+- **GRPO consistently improved on SFT.** In all 6 SFT → GRPO pairs, GRPO raised pass@1 or maj@8. Mined-failure RL repaired what SFT broke.
+- **SFT alone never beat the base model.** The quality-filtered SFT V2 runs collapsed to 0-6% pass@1, so most of the GRPO gain over SFT is recovery. The code review traced this to a missing end-of-sequence token in the SFT targets ([post-mortem A6](docs/postmortem.md#a6-sft-v2-collapsed-accuracy)).
+- **Qwen gained, DeepSeek-Math did not.** The best Qwen run went from 0.18 to 0.30 pass@1 (9 to 15 of 50 problems). DeepSeek-Math, which is already math-specialised, never recovered its zero-shot 0.32.
+- **More mined data helped.** For Qwen V2 quality 1-3, 450 mined problems beat 150 problems (0.30 / 0.36 against 0.26 / 0.34).
+
+**How much to trust it.** At n = 50, one problem is worth 2 points, and the 95% Wilson interval around 0.30 is 0.19-0.44. The Qwen gain from 0.18 to 0.30 is statistically significant only if the GRPO model kept every problem the base model solved (paired McNemar p = 0.03 for 6-0, but 0.11 for 8-2). v1 saved only aggregate scores, so this cannot be checked. v2 saves per-problem predictions so it can be next time. The [post-mortem](docs/postmortem.md) covers this and the other caveats.
 
 ## Pipeline
 
@@ -51,9 +68,10 @@ Every stage uses one prompt template ([`prompts.py`](src/olympiad_ai/prompts.py)
 | Axis | Values |
 |---|---|
 | Base model | Qwen3-8B (general reasoning), DeepSeek-Math-7B-Instruct (math-specialised) |
-| SFT data quality | **exp1**: quality rating 1-3 (cleanest), **exp3**: no filter. 50k rows each. |
-| Starting point for RL | SFT checkpoint (main) vs. base model (ablation) |
-| RL data size | 150 mined prompts vs. 450 (`qwen_exp1_large`) |
+| SFT V2 data quality | **exp1**: quality rating 1-3 (cleanest), **exp3**: all ratings 1-10. 50k rows each. |
+| SFT pipeline | **V1**: 100k-row split, no quality filter (Drive folders `*_exp2`). **V2**: 50k rows, quality-filtered, completion-only loss |
+| RL data size | ≈250 (V1), ≈150 or ≈450 (`qwen_exp1_large`) mined prompts |
+| Starting point for RL | SFT checkpoint. A GRPO-from-base ablation (`*_nosft`) was configured but not reported |
 
 Each combination is one short YAML file in [`configs/runs/`](configs/runs). See [`docs/experiments.md`](docs/experiments.md) for the full run log.
 
@@ -62,7 +80,7 @@ Each combination is one short YAML file in [`configs/runs/`](configs/runs). See 
 ```bash
 git clone https://github.com/AntonioTagliatti/Olympiad-AI.git && cd Olympiad-AI
 pip install -e ".[dev]"            # pure-Python parts + tests (no GPU needed)
-pytest                             # 70 unit tests
+pytest                             # 73 unit tests
 
 pip install -e ".[train]"          # GPU stack
 export OLYMPIAD_ROOT=/path/to/storage OLYMPIAD_DATASET=/path/to/OpenMathReasoning_cot
@@ -106,7 +124,8 @@ tests/
 The full write-up is in [`docs/postmortem.md`](docs/postmortem.md).
 
 - **Small evaluation sets.** Each model was scored on 50 problems because of GPU budget. Intervals overlap for most pairwise comparisons. v2 saves per-problem predictions so models can be compared with a paired McNemar test.
-- **Possible evaluation overlap.** The v1 evaluations used the test split of an earlier prepared dataset (`splits/100000`) rather than each experiment's own test split. [`scripts/check_split_overlap.py`](scripts/check_split_overlap.py) measures any overlap with the SFT training data on CPU.
+- **SFT V2 hurt both models badly** (0-6% pass@1), and the quality filter made no difference. The review found the likely cause: training targets had no end-of-sequence token. The model never learned to stop after `FINAL_ANSWER:`, kept generating, and was scored on the last answer it invented. Fixed in v2 (`append_eos`). See [post-mortem A6](docs/postmortem.md#a6-sft-v2-collapsed-accuracy).
+- **Possible evaluation overlap for V2.** Every model was scored on the test split of the V1 100k dataset. The V2 models trained on a separately prepared 50k split, so some test problems may have been in their training data. [`scripts/check_split_overlap.py`](scripts/check_split_overlap.py) measures this on CPU.
 - **Weak GRPO signal.** With 2 completions per prompt, prompts chosen because the model fails them, and a 256-token completion limit, many groups probably got identical rewards, which gives zero gradient. Next step: 8-16 generations, longer completions, and logging `frac_reward_zero_std`.
 - **Generation budget.** Qwen3-8B is a "thinking" model and was evaluated with a raw prompt and 512 new tokens. That likely understates its base accuracy.
 

@@ -65,6 +65,7 @@ sft:
     gradient_checkpointing: true
     packing: false
     completion_only_loss: true             # loss on the solution only
+    append_eos: true                       # v2 fix; v1 = false (see postmortem A6)
     report_to: []
 
 mine:

@@ -43,8 +43,16 @@ class PaddingCollator:
         return batch
 
 
-def tokenize_batch(examples, system_prompt, tokenizer, max_length, completion_only_loss=True):
-    """Tokenize prompt+completion once and precompute (masked) labels."""
+def tokenize_batch(examples, system_prompt, tokenizer, max_length, completion_only_loss=True, append_eos=True):
+    """Tokenize prompt+completion once and precompute (masked) labels.
+
+    ``append_eos`` ends every untruncated example with the EOS token so the
+    model learns to stop after ``FINAL_ANSWER: n``. v1 did not do this (see
+    docs/postmortem.md, A6): its SFT models kept generating after the answer,
+    and evaluation then scored the *last* ``FINAL_ANSWER`` they invented.
+    Truncated examples get no EOS, so the model is never taught to stop
+    mid-solution.
+    """
     prompts, texts = [], []
     for problem, reasoning, answer in zip(
         examples["problem"], examples["generated_solution"], examples["expected_answer"]
@@ -54,6 +62,12 @@ def tokenize_batch(examples, system_prompt, tokenizer, max_length, completion_on
         texts.append(prompt + build_completion(reasoning, answer))
 
     full = tokenizer(texts, add_special_tokens=False, truncation=True, max_length=max_length)
+    eos = getattr(tokenizer, "eos_token_id", None)
+    if append_eos and eos is not None:
+        for ids, mask in zip(full["input_ids"], full["attention_mask"]):
+            if max_length is None or len(ids) < max_length:
+                ids.append(eos)
+                mask.append(1)
     prompt_ids = tokenizer(prompts, add_special_tokens=False, truncation=True, max_length=max_length)["input_ids"]
 
     labels = []
@@ -107,6 +121,7 @@ def train_sft(cfg: RunConfig) -> str:
         tokenizer=tok,
         max_length=max_len,
         completion_only_loss=bool(train_cfg.get("completion_only_loss", True)),
+        append_eos=bool(train_cfg.get("append_eos", True)),
     )
     train_ds = train_raw.map(tokenize_batch, batched=True, fn_kwargs=tok_kwargs, remove_columns=train_raw.column_names)
     val_ds = val_raw.map(tokenize_batch, batched=True, fn_kwargs=tok_kwargs, remove_columns=val_raw.column_names)

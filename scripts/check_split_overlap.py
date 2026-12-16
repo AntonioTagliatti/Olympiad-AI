@@ -34,7 +34,9 @@ def main() -> None:
     ap.add_argument("--eval-split", default="test")
     ap.add_argument("--train", required=True, nargs="+", help="one or more training split folders")
     ap.add_argument("--train-split", default="train")
-    ap.add_argument("--first-n", type=int, default=50, help="also report overlap for the first N eval rows (v1 used 50)")
+    ap.add_argument(
+        "--first-n", type=int, default=50, help="also report overlap for the first N eval rows (v1 used 50)"
+    )
     ap.add_argument("--write-clean", help="save eval rows that do not appear in any training split")
     args = ap.parse_args()
 
