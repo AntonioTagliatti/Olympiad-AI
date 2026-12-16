@@ -20,12 +20,13 @@ train = [
   "transformers>=4.52,<4.58",
   "datasets>=2.18",
   "peft>=0.16",
-  "trl>=0.12.2",
+  "trl>=0.14",          # GRPOTrainer
   "accelerate>=0.34",
   "bitsandbytes>=0.46.1",
   "optuna>=3.6",
 ]
-dev = ["pytest>=8", "ruff>=0.6"]
+plots = ["matplotlib>=3.8"]
+dev = ["pytest>=8", "ruff>=0.6", "pre-commit>=3.5"]
 
 [project.scripts]
 olympiad-ai = "olympiad_ai.cli:main"

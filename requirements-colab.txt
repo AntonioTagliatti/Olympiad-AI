@@ -1,5 +1,7 @@
-# Versions the v1 runs used on Colab (A100 / H100). The code tolerates newer
-# TRL/transformers releases, but these are the combination the results came from.
+# Versions pinned by the v1 SFT notebook (main_pipeline) on Colab A100/H100.
+# The v1 mining/GRPO notebooks installed the *latest* transformers/trl/peft
+# at run time (unpinned; GRPOTrainer needs trl>=0.14), so their exact
+# versions were not recorded. Use this file for SFT and a current trl for GRPO.
 torch
 transformers==4.56.0
 trl==0.12.1

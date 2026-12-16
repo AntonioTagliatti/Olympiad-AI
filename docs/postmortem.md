@@ -44,6 +44,8 @@ GRPO only learns from prompts whose completions receive *different* rewards: rew
 2. **The prompts were mined because the model fails them.** For many of them, both completions will be wrong.
 3. **`max_completion_length: 256`.** SFT trained on solutions up to 2048 tokens and evaluation allows 512, so many RL completions were probably cut off before the `FINAL_ANSWER:` line. Both would then score -1.3.
 
+Two consequences follow exactly at $G=2$ ([methodology §6.1](methodology.md#61-two-consequences-of-g--2)). First, whenever the two rewards differ, the normalized advantages are $\pm1/\sqrt2$, so the carefully weighted reward terms act only through their ordering. Second, the fraction of zero-variance groups is $\sum_c q_c^2 \ge p^2+(1-p)^2$, which is above 80% for a per-sample accuracy of $p=0.1$.
+
 The training set was also small: at most 150 mined prompts (450 in the large run) for one epoch, at an effective batch size of 4.
 
 The v2 CPU smoke test shows the failure mode directly: with a model that always fails, TRL logs `frac_reward_zero_std = 1.0` and `grad_norm = 0`.
@@ -88,7 +90,7 @@ Contributing factors:
 | B7 | Evaluation always loaded with `ignore_mismatched_sizes=True` | Silently re-initializes any weights whose shapes differ | Retries with the flag only after a shape error, and logs a warning |
 | B8 | 34 YAML files, about 90% identical, with hard-coded Colab paths and copy-pasted comments | Easy to run the wrong config. `grpo_qwen_exp1` was written by two different runs | `base.yaml` + 7 short run files, path templates, `${ENV:default}` roots |
 | B9 | Notebooks: outputs stripped but Colab widget state kept (about 90% of the bytes), clone URL pointing at a fork | 1 MB of noise, notebooks not runnable from this repo | 4 clean notebooks plus `scripts/clean_notebooks.py`; history in `notebooks/archive/` |
-| B10 | No tests, packaging, CI or `.gitignore` (the README said there was one), `.DS_Store` committed | | `pyproject.toml`, 73 unit tests, an opt-in end-to-end CPU smoke test, GitHub Actions |
+| B10 | No tests, packaging, CI or `.gitignore` (the README said there was one), `.DS_Store` committed | | `pyproject.toml`, 75 unit tests, an opt-in end-to-end CPU smoke test, GitHub Actions |
 | B11 | `helpers.get_repo_root()` returned `aimo3/`, not the repository root | Misleading name | Removed; configs resolve paths relative to the file |
 | B12 | The mined `vote_counts` column was a dict with varying keys | Arrow struct schema problems | Stored as a JSON string |
 | B13 | V2 SFT targets had no EOS token | The model never learned to stop after the answer. Most likely cause of the SFT V2 collapse (A6) | `append_eos: true`, tested |

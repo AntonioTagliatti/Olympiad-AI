@@ -1,0 +1,16 @@
+model,stage,sft,quality_band,mined_problems,n_eval,pass1,maj8,source
+qwen,base,none,,,50,0.18,0.32,report Table 4
+qwen,sft,V1,1-10 (unfiltered),,50,0.18,0.16,report Table 5
+qwen,sft+grpo,V1,1-10 (unfiltered),250,50,0.30,0.32,report Table 5
+qwen,sft,V2,1-3,,50,0.06,0.10,report Table 5
+qwen,sft,V2,1-10,,50,0.06,0.10,report Table 5
+qwen,sft+grpo,V2,1-3,150,50,0.26,0.34,report Table 5
+qwen,sft+grpo,V2,1-10,150,50,0.18,0.26,report Table 5
+qwen,sft+grpo,V2,1-3,450,50,0.30,0.36,report Table 5
+deepseekmath,base,none,,,50,0.32,0.30,report Table 4
+deepseekmath,sft,V1,1-10 (unfiltered),,50,0.12,0.20,report Table 5
+deepseekmath,sft+grpo,V1,1-10 (unfiltered),250,50,0.18,0.18,report Table 5
+deepseekmath,sft,V2,1-3,,50,0.00,0.04,report Table 5
+deepseekmath,sft,V2,1-10,,50,0.00,0.10,report Table 5
+deepseekmath,sft+grpo,V2,1-3,150,50,0.12,0.26,report Table 5
+deepseekmath,sft+grpo,V2,1-10,150,50,0.12,0.20,report Table 5
