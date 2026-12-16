@@ -87,7 +87,7 @@ Evaluation takes the first 50 *rows* of the test split without deduplicating by 
 
 ### A9. Provenance of the SFT V1 checkpoints
 
-The report describes SFT V1 as 100k rows, no quality filter, split 80/10/10. The archived configs that produce `sft_*_exp2` point to experiment `exp2`, which `data.yaml` defines as 50k rows with quality ratings 1-5 and a 70/10/10/10 split. V1 mining also reads a `val2` split from `splits/100000`, which would not exist under an 80/10/10 split. The V1 checkpoints may come from an earlier code version (the `snapshot-2026-03-31` branch the report mentions). The README follows the report. **Cheap check:** the `run_metadata.json` saved next to each `sft_*_exp2` checkpoint on Drive records the data path and experiment.
+The report describes SFT V1 as 100k rows, no quality filter, split 80/10/10. The v1 configs (tag `v1-colab`) that produce `sft_*_exp2` point to experiment `exp2`, which `data.yaml` defines as 50k rows with quality ratings 1-5 and a 70/10/10/10 split. V1 mining also reads a `val2` split from `splits/100000`, which would not exist under an 80/10/10 split. The V1 checkpoints may come from an earlier code version (the `snapshot-2026-03-31` branch the report mentions). The README follows the report. **Cheap check:** the `run_metadata.json` saved next to each `sft_*_exp2` checkpoint on Drive records the data path and experiment.
 
 ## B. Code issues found and fixed in v2
 
