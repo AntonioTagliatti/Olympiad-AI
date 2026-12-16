@@ -46,3 +46,6 @@ extend-exclude = ["notebooks"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP"]
 ignore = ["E501", "B905"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["olympiad_ai"]
