@@ -77,6 +77,18 @@ Contributing factors:
 
 **Cheap check, no training needed:** if the v1 evaluation reports or per-sample logs on Drive contain raw generations, look at a few from `sft_*_exp1`. With this bug the text continues after the first `FINAL_ANSWER:` line.
 
+### A7. The learning rate was selected on the test split
+
+v1's Optuna script scored each trial with the evaluation stage, and the evaluation split defaults to `test`. Trials were scored on the first 100 test rows and pass@1, and the final results use the first 50 rows of the same split. So the 50 evaluation problems were part of the tuning objective. Only one hyperparameter carried over (the learning rate, $1.80\times10^{-5}$) and the search was small, so the bias is probably modest. Still, it is selection on the test set, and SFT results should be read as slightly optimistic. **Fixed in v2:** `tune_sft(..., split="val")` is the default.
+
+### A8. "50 problems" means 50 rows
+
+Evaluation takes the first 50 *rows* of the test split without deduplicating by problem. The split is problem-level, but a problem can have several solution rows, so the 50 rows may cover slightly fewer than 50 distinct problems. Duplicates count twice, which widens the true uncertainty a little beyond the Wilson intervals. **Cheap check:** count unique `problem` values in the first 50 rows of `splits/100000` test. **Next time:** deduplicate before taking the first $n$.
+
+### A9. Provenance of the SFT V1 checkpoints
+
+The report describes SFT V1 as 100k rows, no quality filter, split 80/10/10. The archived configs that produce `sft_*_exp2` point to experiment `exp2`, which `data.yaml` defines as 50k rows with quality ratings 1-5 and a 70/10/10/10 split. V1 mining also reads a `val2` split from `splits/100000`, which would not exist under an 80/10/10 split. The V1 checkpoints may come from an earlier code version (the `snapshot-2026-03-31` branch the report mentions). The README follows the report. **Cheap check:** the `run_metadata.json` saved next to each `sft_*_exp2` checkpoint on Drive records the data path and experiment.
+
 ## B. Code issues found and fixed in v2
 
 | # | v1 behaviour | Effect | v2 |
@@ -93,6 +105,7 @@ Contributing factors:
 | B10 | No tests, packaging, CI or `.gitignore` (the README said there was one), `.DS_Store` committed | | `pyproject.toml`, 75 unit tests, an opt-in end-to-end CPU smoke test, GitHub Actions |
 | B11 | `helpers.get_repo_root()` returned `aimo3/`, not the repository root | Misleading name | Removed; configs resolve paths relative to the file |
 | B12 | The mined `vote_counts` column was a dict with varying keys | Arrow struct schema problems | Stored as a JSON string |
+| B14 | Optuna trials scored on the test split | Learning rate selected on the evaluation problems (A7) | Tunes on `val` by default |
 | B13 | V2 SFT targets had no EOS token | The model never learned to stop after the answer. Most likely cause of the SFT V2 collapse (A6) | `append_eos: true`, tested |
 
 Changes B2-B4 and B13 alter behaviour relative to the v1 runs. They are bug fixes, but rerunning v2 will not reproduce v1 numbers bit-for-bit. Everything else (prompt bytes, quality rating, split membership, hyperparameters, paths) is pinned to v1 by regression tests in `tests/`.

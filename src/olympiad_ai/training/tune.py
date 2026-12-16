@@ -1,8 +1,10 @@
 """Optuna search over SFT hyperparameters.
 
 Each trial trains an SFT adapter and scores it with the evaluation stage on a
-small slice of the test split. The learning rate used in the final SFT runs
-(1.80e-5) came from this search.
+slice of the **val** split. The learning rate used in the final SFT runs
+(1.80e-5) came from this search. v1 scored trials on the *test* split (the
+evaluation default), overlapping the final 50 test problems; see
+docs/postmortem.md, A7. Pass ``split="test"`` only to reproduce that.
 """
 
 from __future__ import annotations
@@ -31,7 +33,9 @@ def _suggest(trial, name, spec):
     return trial.suggest_categorical(name, spec[1])
 
 
-def tune_sft(cfg: RunConfig, n_trials: int = 5, metric: str = "pass1", workdir: str | None = None) -> dict:
+def tune_sft(
+    cfg: RunConfig, n_trials: int = 5, metric: str = "pass1", workdir: str | None = None, split: str = "val"
+) -> dict:
     import optuna
 
     from ..evaluation.evaluate import run_evaluation
@@ -50,7 +54,7 @@ def tune_sft(cfg: RunConfig, n_trials: int = 5, metric: str = "pass1", workdir: 
         for name, spec in SEARCH_SPACE.items():
             training[name] = _suggest(trial, name, spec)
         training["packing"] = False
-        raw.setdefault("evaluate", {}).update(max_items=100, majn_max_items=50)
+        raw.setdefault("evaluate", {}).update(split=split, max_items=100, majn_max_items=50)
 
         trial_cfg = RunConfig(raw, source=f"{cfg.source}#trial{trial.number}")
         train_sft(trial_cfg)

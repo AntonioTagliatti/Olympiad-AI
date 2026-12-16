@@ -1,0 +1,74 @@
+\section{Full Hyperparameters}
+\label{app:hparams}
+
+\begin{table}[H]
+\centering
+\caption{Hyperparameters of the reported runs (from the archived configurations).}
+\label{tab:hparams}
+\small
+\begin{tabular}{@{}llp{0.58\linewidth}@{}}
+\toprule
+Stage & Setting & Value \\
+\midrule
+Data      & answer range; filter & $[0, 99999]$; \texttt{problem\_type = has\_answer\_extracted}, single-integer gold answer \\
+          & seed & 42 \\
+          & V2 size; splits & $N = 50{,}000$; train/val/val2/test $= 0.7/0.1/0.1/0.1$ by problem \\
+          & quality bands & exp1 $R \in [1,3]$, exp3 $R \in [1,10]$ \\
+\midrule
+SFT       & base weights & 4-bit NF4, double quantisation, bf16 compute \\
+          & LoRA & $r = 16$, $\alpha = 32$, dropout $0.05$, no bias; \texttt{q,k,v,o,gate,up,down} \\
+          & optimiser; LR; warm-up & AdamW; $1.8018 \times 10^{-5}$; 50 steps \\
+          & batch & 1 per device $\times$ 8 accumulation steps \\
+          & epochs; max length & 1; 2048 (Qwen3-8B), 1024 (DeepSeekMath-7B) \\
+          & validation & every 500 steps; best checkpoint by validation loss; early stopping patience 3 \\
+          & loss & completion-only (prompt masked); no packing; gradient checkpointing \\
+\midrule
+Mining    & model; pool & SFT checkpoint; first $M$ problems of the held-out split, $M \in \{150, 250, 450\}$ \\
+          & sampling & $k = 8$, temperature 0.7, top-$p$ 0.95, 512 new tokens \\
+          & predicate & majority wrong $\lor$ agreement $< 0.5$ $\lor$ format validity $< 0.5$ $\lor$ no valid answer \\
+\midrule
+GRPO      & initialisation & SFT checkpoint, bf16 (no quantisation), new LoRA ($r = 16$, $\alpha = 32$) \\
+          & group size; KL & $G = 2$; $\beta = 0.04$ \\
+          & lengths & prompt $\le 384$, completion $\le 256$ tokens \\
+          & optimiser; LR & AdamW; $5 \times 10^{-6}$ \\
+          & batch; epochs & 1 per device $\times$ 4 accumulation steps; 1 epoch over mined prompts \\
+          & reward & correctness $\{+1, 0, -1\}$ + format $\pm 0.2$ + range $\pm 0.1$ (\cref{eq:reward}) \\
+\midrule
+Evaluation & items & first 50 rows of the V1 test split, identical for all models \\
+          & \passone & greedy, 512 new tokens \\
+          & \majk & 8 samples, temperature 0.7, top-$p$ 0.95, 512 new tokens \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{System Prompt}
+\label{app:prompt}
+Used verbatim in SFT, GRPO and evaluation (the trailing newline is part of the prompt; mining in v1 omitted it, \cref{sec:audit}):
+\begin{lstlisting}
+You are a mathematical problem solver.
+Solve step-by-step.
+At the end, output a line exactly of the form:
+FINAL_ANSWER: <integer>
+Where <integer> is an integer between 0 and 99999.
+\end{lstlisting}
+
+\section{Example of a Formatted Training Sample}
+\label{app:example}
+An illustrative example (written for this appendix, not drawn from the dataset) of the exact text seen during SFT. Tokens up to and including \texttt{Solution:} and the following newline are masked from the loss; in the released code an EOS token follows the answer line.
+\begin{lstlisting}
+You are a mathematical problem solver.
+Solve step-by-step.
+At the end, output a line exactly of the form:
+FINAL_ANSWER: <integer>
+Where <integer> is an integer between 0 and 99999.
+
+
+Problem:
+Find the remainder when $2^{10}$ is divided by $7$.
+
+Solution:
+Since $2^3 = 8 \equiv 1 \pmod 7$, we have $2^{10} = (2^3)^3 \cdot 2 \equiv 2 \pmod 7$.
+Therefore the remainder is 2.
+FINAL_ANSWER: 2
+\end{lstlisting}
+Note the blank lines: the system prompt ends with a newline and is joined to the problem block by a further blank line, so the exact byte sequence matters for consistency between training and inference.

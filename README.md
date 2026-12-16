@@ -20,13 +20,13 @@ Training ran on single Colab A100/H100 GPUs.
 
 ## Key findings
 
-1. **RL on mined failures recovered what SFT broke.** In all 6 SFT → GRPO pairs, GRPO improved on the SFT checkpoint. The largest jump was Qwen SFT V2 → GRPO, from 0.06 to 0.30 pass@1.
+1. **RL on mined failures recovered what SFT broke.** GRPO raised pass@1 over its SFT starting point in all 6 SFT → GRPO pairs, and maj@8 in 5 of 6. The largest jump was Qwen SFT V2 → GRPO, from 0.06 to 0.30 pass@1. For the quality 1–3 runs this recovery is robust to the small sample: exact McNemar $p \le 0.021$ in every scenario consistent with the reported counts.
 2. **SFT alone never beat the base model.** The quality-filtered SFT V2 recipe collapsed both models to 0–6% pass@1, regardless of quality band. A post-hoc code review traced this to **a missing end-of-sequence token** in the SFT targets. The model never learned to stop after `FINAL_ANSWER:`, so it kept generating, and the evaluator scored the *last* answer it invented. This is fixed in v2 ([analysis](docs/postmortem.md#a6-sft-v2-collapsed-accuracy)).
 3. **Generalist vs. specialist.** Qwen3-8B improved from 0.18 to **0.30** pass@1 (best run, 450 mined problems). DeepSeek-Math, which was already math-specialised, never regained its zero-shot 0.32.
-4. **More mined data helped.** With the same SFT checkpoint, 450 mined problems beat 150: 0.30 / 0.36 against 0.26 / 0.34.
+4. **More mined data trended better.** With the same SFT checkpoint, a 450-problem mining pool beat a 150-problem pool, 0.30 / 0.36 against 0.26 / 0.34. That is only 2 and 1 problems, so it is not statistically distinguishable.
 5. **Our GRPO configuration was signal-starved, and we can quantify it.** With group size $G=2$, the group-normalized advantage is $\pm 1/\sqrt2$ whenever the two rewards differ, so the reward magnitudes only matter through their ordering. If the per-sample accuracy is $p$, a fraction $\ge p^2+(1-p)^2$ of groups give zero policy gradient. On mined problems that is above 80% at $p = 0.1$ ([derivation](docs/methodology.md#61-two-consequences-of-g--2)).
 
-**Statistical caveat.** Every model was scored on the same $n=50$ problems, so one problem is worth 2 points. The Qwen gain from 0.18 to 0.30 is significant under an exact McNemar test only if few base-solved problems were lost: $p=0.03$ at 6–0 discordant pairs, $0.11$ at 8–2. v1 stored aggregates only. v2 saves per-problem predictions for paired tests.
+**Statistical caveats.** Every model was scored on the same 50 test rows, so one problem is worth 2 points. The large effects (the SFT V2 collapse and the GRPO recovery) survive paired testing. The Qwen gain from base 0.18 to best 0.30 does not necessarily survive: under an exact McNemar test, $p=0.03$ at 6–0 discordant pairs but $0.11$ at 8–2, and v1 stored aggregates only. The SFT learning rate was also tuned on rows that overlap the test set ([A7](docs/postmortem.md#a7-the-learning-rate-was-selected-on-the-test-split)). v2 tunes on `val` and saves per-problem predictions.
 
 ## Results
 
@@ -53,7 +53,7 @@ Accuracy on 50 held-out test problems with 95% Wilson intervals. Source: [`resul
 | SFT V2 (1–3) → GRPO (150 mined) | 0.12 [0.06, 0.24] | 0.26 [0.16, 0.40] |
 | SFT V2 (1–10) → GRPO (150 mined) | 0.12 [0.06, 0.24] | 0.20 [0.11, 0.33] |
 
-**SFT V1**: 100k rows, no quality filter. **SFT V2**: 50k rows filtered by a heuristic quality rating ([§2.1](docs/methodology.md#21-heuristic-quality-score)), completion-only loss. Across runs, greedy format validity averaged 0.92 and maj@8 vote agreement averaged 0.47.
+**SFT V1**: 100k rows, no quality filter, as described in the report; the archived configs disagree ([A9](docs/postmortem.md#a9-provenance-of-the-sft-v1-checkpoints)). **SFT V2**: 50k rows filtered by a heuristic quality rating ([§2.1](docs/methodology.md#21-heuristic-quality-score)), completion-only loss. Across runs, greedy format validity averaged 0.92 and maj@8 vote agreement averaged 0.47.
 
 ## Method
 
@@ -91,6 +91,7 @@ The GPU runs cannot be repeated cheaply, so after the project we reviewed the or
 | GRPO reward parsed the *first* answer tag, evaluation the *last* | The reward and the metric could disagree on what the answer was | One shared parser |
 | $G=2$ group size, 256-token completions on mined (hard) prompts | Mostly zero-variance groups and a weak RL signal | Analysed; recommend $G\ge8$ |
 | Evaluation set drawn from the V1 split | Possible train/test overlap for V2 models | CPU check: `scripts/check_split_overlap.py` |
+| Optuna trials scored on the test split | Learning rate selected partly on the evaluation problems | v2 tunes on `val` |
 | Qwen3 prompted without its chat template, 512-token budget | Zero-shot Qwen likely understated | Documented |
 
 ## Reproducing

@@ -1,0 +1,82 @@
+\section{Task and Data}
+\label{sec:data}
+
+\subsection{Task}
+Each instance is a problem statement $x$ (natural language with \LaTeX) and a gold answer $y \in \mathcal{Y} = \{0, 1, \dots, 99999\}$.
+A model produces free-form text $o$; an extraction function $g(o) \in \mathcal{Y} \cup \{\varnothing\}$ (\cref{sec:extract}) maps it to a predicted answer or to ``no answer''.
+Scoring is exact match, $\1[g(o) = y]$, as in AIMO.
+
+\subsection{Source corpus and filtering}
+We use the CoT split of OpenMathReasoning~\citep{moshkov2025aimo2}, which provides, per row, a \texttt{problem}, a model-generated \texttt{generated\_solution}, an \texttt{expected\_answer}, and metadata including \texttt{problem\_type}.
+A row is kept if and only if all of the following hold:
+\begin{enumerate}[label=(F\arabic*),leftmargin=2.4em]
+  \item \texttt{problem\_type} $=$ \texttt{has\_answer\_extracted};
+  \item \texttt{problem}, \texttt{generated\_solution} and \texttt{expected\_answer} are non-null and non-blank;
+  \item \texttt{expected\_answer} parses as exactly one integer token (regular expression \verb|[+-]?\d+|, or an integral float), so answers such as \texttt{3/4}, \texttt{x = 42} or \texttt{1,000} are rejected;
+  \item the parsed integer lies in $[0, 99999]$.
+\end{enumerate}
+Rows failing any check are dropped rather than repaired (complete-case filtering), since an imputed label in a task-critical field would make the example unusable for supervised training.
+
+\subsection{Heuristic reasoning-quality rating}
+\label{sec:quality}
+OpenMathReasoning contains several machine-generated solutions per problem of uneven quality, and an LLM judge over millions of rows was outside our budget.
+We therefore score every solution $s$ with gold answer $y$ using five cheap, transparent signals:
+\begin{itemize}[leftmargin=1.6em]
+  \item \emph{answer alignment} $a \in \{0,1\}$: the last standalone integer in $s$ equals $y$;
+  \item \emph{self-consistency}: $c \in \mathbb{N}$ counts (i) re-assignments of a single-letter variable to a different integer value and (ii) the presence of each correction cue (\emph{actually}, \emph{wait}, \emph{I was wrong}, \emph{correction}, \emph{contradiction});
+  \item \emph{step clarity}: $\kappa = 100 \cdot (\#\text{connective occurrences}) / (\#\text{tokens})$ over the connectives \emph{therefore, thus, hence, so, because, then, implies};
+  \item \emph{length control} $\ell = \1[120 \le |s|_{\text{chars}} \le 2200]$;
+  \item \emph{repetition} $\rho = 1 - |\mathrm{uniq}(G_3(s))| / |G_3(s)|$, where $G_3(s)$ is the multiset of lower-cased word 3-grams.
+\end{itemize}
+These combine into a score $S \in [0, 100]$ and a rating $R \in \{1, \dots, 10\}$, with $1$ the best:
+\begin{align}
+  S &= 45\,a \;+\; 20 \max\!\Big(0,\, 1 - \tfrac{c}{3}\Big) \;+\; 15 \min\!\Big(1,\, \tfrac{\kappa}{2}\Big) \;+\; 10\,\ell \;+\; 10 \max\!\Big(0,\, 1 - \tfrac{\rho}{0.35}\Big), \label{eq:quality}\\
+  R &= \clip\!\big(11 - \round(S/10),\; 1,\; 10\big), \label{eq:rating}
+\end{align}
+where $\round(\cdot)$ rounds half to even (Python semantics).
+Two consequences are worth stating.
+First, because a misaligned solution scores at most $55$, every solution with $R \le 3$ (equivalently $S \ge 75$) has a final integer that matches the gold answer.
+Second, length contributes only $10$ of $100$ points, so the strictest band still admits long solutions; this matters for truncation during SFT (\cref{sec:audit}).
+The rating is a filter, not a ground-truth quality label, and we did not validate it against human judgements.
+
+\subsection{Problem-level splits}
+OpenMathReasoning has several solutions per problem, so a row-level random split would place the same problem in both training and test.
+We split by unique (whitespace-stripped) problem text (\cref{alg:split}): problems are shuffled with a fixed seed and partitioned by fraction; all rows of a problem go to the same split; the remainder after flooring goes to \texttt{test}.
+
+\begin{algorithm}[t]
+\caption{Data preparation for one experiment (seed $=42$).}
+\label{alg:split}
+\begin{algorithmic}[1]
+\Require filtered rows $D$, rating band $[R_{\min}, R_{\max}]$, size $N$, fractions $\pi = (\pi_{\text{train}}, \pi_{\text{val}}, \pi_{\text{val2}}, \pi_{\text{test}})$
+\State compute $R(s, y)$ for every row (\cref{eq:rating})
+\State shuffle $D$ with the seed; keep rows with $R_{\min} \le R \le R_{\max}$; keep the first $N$
+\State group rows by $\mathrm{strip}(\texttt{problem})$ into problems $P_1, \dots, P_M$
+\State shuffle $(P_1, \dots, P_M)$ with the seed
+\State assign the first $\lfloor \pi_{\text{train}} M \rfloor$ problems to \texttt{train}, the next $\lfloor \pi_{\text{val}} M \rfloor$ to \texttt{val}, the next $\lfloor \pi_{\text{val2}} M \rfloor$ to \texttt{val2}, the rest to \texttt{test}
+\State \Return every row of each problem in its problem's split
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Datasets used in the experiments}
+\label{sec:datasets}
+Two data recipes were used (\cref{tab:splits}).
+\textbf{V1} is the first pipeline: $100{,}000$ filtered rows without quality filtering, split $80/10/10$ into train/validation/test.
+\textbf{V2} adds the quality rating and a second validation split that serves as the pool for failure mining, so that RL prompts are disjoint from both SFT data and the test set: $N = 50{,}000$ rows, split $70/10/10/10$ into train/val/val2/test, in two quality bands, \textbf{exp1} ($R \in [1,3]$, cleanest) and \textbf{exp3} ($R \in [1,10]$, all ratings).
+All models in this report are evaluated on the \emph{same} 50 test items: the first 50 rows of the V1 \texttt{test} split. The evaluator does not deduplicate rows, and a problem may have more than one row, so the number of distinct problems can be slightly below 50; we nonetheless use $n = 50$ throughout.
+This makes every comparison paired (\cref{sec:stats}); its implications for possible train/test overlap in V2 are discussed in \cref{sec:audit}.
+
+\begin{table}[t]
+\centering
+\caption{Data recipes. Rating bands refer to \cref{eq:rating} (1 = best).}
+\label{tab:splits}
+\small
+\begin{tabular}{@{}lccccl@{}}
+\toprule
+Recipe & Rows & Rating band & Split fractions & Splits & Used for \\
+\midrule
+V1        & 100{,}000 & none          & 0.8 / 0.1 / 0.1       & train / val / test        & SFT V1; evaluation \\
+V2 exp1   & 50{,}000  & $[1, 3]$      & 0.7 / 0.1 / 0.1 / 0.1 & train / val / val2 / test & SFT V2; mining (val2) \\
+V2 exp3   & 50{,}000  & $[1, 10]$     & 0.7 / 0.1 / 0.1 / 0.1 & train / val / val2 / test & SFT V2; mining (val2) \\
+\bottomrule
+\end{tabular}
+\end{table}
