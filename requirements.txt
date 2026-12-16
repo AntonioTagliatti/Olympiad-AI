@@ -1,9 +1,5 @@
-torch>=2.1.0
-transformers>=4.40.0
-datasets>=2.18.0
-peft>=0.10.0
-trl>=0.8.0
-bitsandbytes>=0.43.0
-optuna>=3.6.0
-pyyaml>=6.0
-tqdm>=4.66.0
+# Minimal install for the pure-Python parts (configs, answer parsing, rewards, tests):
+#   pip install -e ".[dev]"
+# Full GPU stack:
+#   pip install -e ".[train]"        (or: pip install -r requirements-colab.txt)
+-e .[train]

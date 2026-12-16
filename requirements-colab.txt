@@ -1,0 +1,13 @@
+# Versions the v1 runs used on Colab (A100 / H100). The code tolerates newer
+# TRL/transformers releases, but these are the combination the results came from.
+torch
+transformers==4.56.0
+trl==0.12.1
+peft==0.16.0
+accelerate
+datasets
+bitsandbytes>=0.46.1
+safetensors
+optuna>=3.6
+pyyaml
+tqdm

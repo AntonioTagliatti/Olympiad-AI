@@ -1,0 +1,47 @@
+# Dataset preparation (stage 1) and the model / experiment registry.
+#   olympiad-ai prepare configs/data.yaml --experiments exp1 exp3
+
+dataset:
+  # nvidia/OpenMathReasoning, "cot" split, saved with `save_to_disk`
+  # (scripts/download_dataset.py).
+  path: ${OLYMPIAD_DATASET:/content/drive/MyDrive/Math Olympiad Competition/datasets/OpenMathReasoning_cot}
+  filtering:
+    problem_type: has_answer_extracted      # exact-match column constraint
+    non_null_columns: [expected_answer, generated_solution, problem]
+    require_single_integer_final_answer: true
+    final_answer_column: expected_answer
+    final_answer_min: 0
+    final_answer_max: 99999                 # AIMO answer range
+    debug_print_dropped_samples: true
+    debug_dropped_sample_limit: 12
+    debug_dropped_scan_limit: 60000
+
+# Where prepared splits are written (same root as configs/base.yaml).
+output_root: ${OLYMPIAD_ROOT:/content/drive/MyDrive/Math Olympiad Competition/Experimentation}
+
+models:
+  qwen:
+    name: Qwen/Qwen3-8B
+  deepseekmath:
+    name: deepseek-ai/deepseek-math-7b-instruct
+
+# Experiments differ only in which heuristic quality ratings (1 = best) are kept.
+experiments:
+  exp1:   # cleanest solutions only
+    seed: 42
+    N: 50000
+    quality_rating_min: 1
+    quality_rating_max: 3
+    splits: {train: 0.7, val: 0.1, val2: 0.1, test: 0.1}
+  exp2:   # prepared but not carried through the final pipeline
+    seed: 42
+    N: 50000
+    quality_rating_min: 1
+    quality_rating_max: 5
+    splits: {train: 0.7, val: 0.1, val2: 0.1, test: 0.1}
+  exp3:   # no quality filtering
+    seed: 42
+    N: 50000
+    quality_rating_min: 1
+    quality_rating_max: 10
+    splits: {train: 0.7, val: 0.1, val2: 0.1, test: 0.1}

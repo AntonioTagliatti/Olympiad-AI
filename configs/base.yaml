@@ -1,0 +1,126 @@
+# Shared defaults for every run. Files in configs/runs/ `extends` this one and
+# override only what differs. Values reproduce the v1 Colab runs.
+
+paths:
+  data_config: data.yaml
+  # Storage root. Defaults to the Google Drive layout used on Colab; set
+  # OLYMPIAD_ROOT to run anywhere else.
+  root: ${OLYMPIAD_ROOT:/content/drive/MyDrive/Math Olympiad Competition/Experimentation}
+  # Templates: {root} {name} {model_key} {experiment} {N}
+  splits:     "{root}/processed_splits/omr_aimo3/splits/{experiment}/{N}"
+  sft_model:  "{root}/models/sft_{model_key}_{experiment}"
+  mined:      "{root}/rl_train/mined_{model_key}_{experiment}_{N}"
+  grpo_model: "{root}/models/grpo_{model_key}_{experiment}"
+  reports:    "{root}/runs/{name}"
+
+run:
+  seed: 42
+
+prompting:
+  system_prompt: |
+    You are a mathematical problem solver.
+    Solve step-by-step.
+    At the end, output a line exactly of the form:
+    FINAL_ANSWER: <integer>
+    Where <integer> is an integer between 0 and 99999.
+
+# Shared LoRA adapter shape (YAML anchor reused by sft and grpo).
+_lora: &lora
+  r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  bias: none
+  task_type: CAUSAL_LM
+  target_modules: [q_proj, k_proj, v_proj, o_proj, gate_proj, up_proj, down_proj]
+
+sft:
+  quantization:            # QLoRA: 4-bit NF4 base weights, bf16 compute
+    enabled: true
+    load_in_4bit: true
+    bnb_4bit_quant_type: nf4
+    bnb_4bit_use_double_quant: true
+    bnb_4bit_compute_dtype: bfloat16
+  lora: *lora
+  training:
+    max_seq_length: 2048
+    per_device_train_batch_size: 1
+    per_device_eval_batch_size: 1
+    gradient_accumulation_steps: 8
+    num_train_epochs: 1
+    learning_rate: 1.8017899994836205e-05   # from the Optuna search
+    optim: adamw_torch
+    warmup_steps: 50
+    logging_steps: 50
+    eval_strategy: steps
+    eval_steps: 500
+    save_strategy: steps
+    save_steps: 500
+    save_total_limit: 1
+    load_best_model_at_end: true
+    metric_for_best_model: eval_loss
+    greater_is_better: false
+    early_stopping_patience: 3
+    early_stopping_threshold: 0.0
+    bf16: true
+    gradient_checkpointing: true
+    packing: false
+    completion_only_loss: true             # loss on the solution only
+    report_to: []
+
+mine:
+  model: sft               # base | sft
+  split: val2              # disjoint from SFT train/val and from test
+  max_items: 150
+  generation:
+    k_solutions: 8
+    max_new_tokens: 512
+    temperature: 0.7
+    top_p: 0.95
+  failure_criteria:
+    mine_if_majority_wrong: true
+    mine_if_low_agreement: true
+    low_agreement_threshold: 0.5
+    mine_if_low_format_validity: true
+    low_format_validity_threshold: 0.5
+    mine_if_no_valid_extraction: true
+
+grpo:
+  start_from: sft          # base | sft
+  quantization:
+    enabled: false         # bf16 LoRA (fits on an A100/H100 80GB)
+  lora: *lora
+  training:
+    per_device_train_batch_size: 1
+    gradient_accumulation_steps: 4
+    num_train_epochs: 1
+    learning_rate: 5.0e-6
+    optim: adamw_torch
+    max_prompt_length: 384
+    max_completion_length: 256
+    group_size: 2          # completions per prompt (TRL num_generations)
+    beta: 0.04             # KL penalty
+    logging_steps: 20
+    save_steps: 500
+    save_total_limit: 1
+    bf16: true
+    gradient_checkpointing: true
+    report_to: []
+
+evaluate:
+  split: test
+  eval_pass1: true
+  max_items: 50
+  pass1_max_new_tokens: 512
+  eval_majn: true
+  majn_n_samples: 8
+  majn_max_items: 50
+  majn_max_new_tokens: 512
+  majn_temperature: 0.7
+  majn_top_p: 0.95
+
+solve:
+  generation:
+    n_samples: 8
+    max_new_tokens: 512
+    temperature: 0.7
+    top_p: 0.95
