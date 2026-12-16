@@ -1,0 +1,149 @@
+\section{Results}
+\label{sec:results}
+
+All numbers are accuracies on the same $n = 50$ test items with the protocol of \cref{sec:eval}; brackets give 95\% Wilson intervals (\cref{eq:wilson}).
+The accuracies themselves are those reported in the course report; the intervals and paired tests are computed from them.
+
+\subsection{Zero-shot baselines}
+\begin{table}[H]
+\centering
+\caption{Base models, zero-shot, same prompt and 512-token budget as all other runs.}
+\label{tab:baseline}
+\begin{tabular}{@{}lcc@{}}
+\toprule
+Model & \passone & \majk \\
+\midrule
+Qwen3-8B                   & 0.18\ci{0.10}{0.31} & \textbf{0.32}\ci{0.21}{0.46} \\
+DeepSeekMath-7B-Instruct   & \textbf{0.32}\ci{0.21}{0.46} & 0.30\ci{0.19}{0.44} \\
+\bottomrule
+\end{tabular}
+\end{table}
+\noindent
+DeepSeekMath is stronger under greedy decoding; Qwen3 gains more from sampling and voting (\majk{} $-$ \passone{} $= 0.14$ versus $-0.02$).
+Neither difference is large relative to the intervals.
+
+\subsection{Post-training grid}
+\Cref{tab:main} gives the full grid and \cref{fig:dotwhisker} plots \passone{} with its intervals.
+
+\begin{table}[t]
+\centering
+\begin{threeparttable}
+\caption{Accuracy across post-training variants. ``Pool'' is the number of \texttt{val2} problems screened by failure mining (\cref{sec:mining}). Best value per model and metric in bold.}
+\label{tab:main}
+\small
+\begin{tabular}{@{}llccc@{\hskip 10pt}cc@{}}
+\toprule
+& & & \multicolumn{2}{c}{Qwen3-8B} & \multicolumn{2}{c}{DeepSeekMath-7B} \\
+\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Variant & Data & Pool & \passone & \majk & \passone & \majk \\
+\midrule
+Base (zero-shot)      & ---         & ---  & 0.18\ci{0.10}{0.31} & 0.32\ci{0.21}{0.46} & \textbf{0.32}\ci{0.21}{0.46} & \textbf{0.30}\ci{0.19}{0.44} \\
+\addlinespace
+SFT V1                & V1          & ---  & 0.18\ci{0.10}{0.31} & 0.16\ci{0.08}{0.29} & 0.12\ci{0.06}{0.24} & 0.20\ci{0.11}{0.33} \\
+SFT V1 $\to$ GRPO     & V1          & 250  & \textbf{0.30}\ci{0.19}{0.44} & 0.32\ci{0.21}{0.46} & 0.18\ci{0.10}{0.31} & 0.18\ci{0.10}{0.31} \\
+\addlinespace
+SFT V2                & exp1 $[1,3]$  & ---  & 0.06\ci{0.02}{0.16} & 0.10\ci{0.04}{0.21} & 0.00\ci{0.00}{0.07} & 0.04\ci{0.01}{0.14} \\
+SFT V2                & exp3 $[1,10]$ & ---  & 0.06\ci{0.02}{0.16} & 0.10\ci{0.04}{0.21} & 0.00\ci{0.00}{0.07} & 0.10\ci{0.04}{0.21} \\
+SFT V2 $\to$ GRPO     & exp1 $[1,3]$  & 150  & 0.26\ci{0.16}{0.40} & 0.34\ci{0.22}{0.48} & 0.12\ci{0.06}{0.24} & 0.26\ci{0.16}{0.40} \\
+SFT V2 $\to$ GRPO     & exp3 $[1,10]$ & 150  & 0.18\ci{0.10}{0.31} & 0.26\ci{0.16}{0.40} & 0.12\ci{0.06}{0.24} & 0.20\ci{0.11}{0.33} \\
+SFT V2 $\to$ GRPO     & exp1 $[1,3]$  & 450  & \textbf{0.30}\ci{0.19}{0.44} & \textbf{0.36}\ci{0.24}{0.50} & \multicolumn{2}{c}{not run} \\
+\bottomrule
+\end{tabular}
+\begin{tablenotes}\footnotesize
+\item Averaged over runs, the final presentation reports greedy format validity $0.92$, per-sample format validity $0.94$, per-problem any-valid rate $0.99$ and mean agreement $0.47$; per-run values are not reported.
+\end{tablenotes}
+\end{threeparttable}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\pgfplotsset{
+  dotwhisker/.style={
+    width=0.36\linewidth, height=6.2cm, scale only axis=false,
+    xmin=0, xmax=0.52, xtick={0,0.1,0.2,0.3,0.4,0.5},
+    ymin=0.4, ymax=8.6, y dir=reverse, ytick={1,...,8},
+    xlabel={\passone{} (95\% Wilson CI)}, xlabel style={font=\footnotesize},
+    ticklabel style={font=\scriptsize},
+    xmajorgrids, grid style={black!12},
+    title style={font=\footnotesize\bfseries},
+  },
+  pt/.style={only marks, mark=*, mark size=1.8pt,
+    error bars/.cd, x dir=both, x explicit, error bar style={line width=0.7pt}, error mark options={rotate=90, mark size=2pt}},
+}
+\begin{tikzpicture}
+\begin{axis}[dotwhisker, title={Qwen3-8B}, yticklabels={{Base (zero-shot)},{SFT V1},{SFT V1 + GRPO},{SFT V2, rating 1-3},{SFT V2, rating 1-10},{V2 1-3 + GRPO, pool 150},{V2 1-10 + GRPO, pool 150},{V2 1-3 + GRPO, pool 450}}]
+\addplot[black!40, dashed, forget plot] coordinates {(0.18,0.4) (0.18,8.6)};
+\addplot[blue!70!black, pt] coordinates {
+  (0.18,1) -= (0.082,0) += (0.128,0)
+  (0.18,2) -= (0.082,0) += (0.128,0)
+  (0.30,3) -= (0.109,0) += (0.138,0)
+  (0.06,4) -= (0.039,0) += (0.102,0)
+  (0.06,5) -= (0.039,0) += (0.102,0)
+  (0.26,6) -= (0.101,0) += (0.136,0)
+  (0.18,7) -= (0.082,0) += (0.128,0)
+  (0.30,8) -= (0.109,0) += (0.138,0)
+};
+\end{axis}
+\end{tikzpicture}\hspace{4mm}%
+\begin{tikzpicture}
+\begin{axis}[dotwhisker, title={DeepSeekMath-7B}, yticklabels={}]
+\addplot[black!40, dashed, forget plot] coordinates {(0.32,0.4) (0.32,8.6)};
+\addplot[red!70!black, pt] coordinates {
+  (0.32,1) -= (0.112,0) += (0.138,0)
+  (0.12,2) -= (0.064,0) += (0.118,0)
+  (0.18,3) -= (0.082,0) += (0.128,0)
+  (0.00,4) -= (0.000,0) += (0.071,0)
+  (0.00,5) -= (0.000,0) += (0.071,0)
+  (0.12,6) -= (0.064,0) += (0.118,0)
+  (0.12,7) -= (0.064,0) += (0.118,0)
+};
+\node[font=\scriptsize, text=black!55, anchor=west] at (axis cs:0.02,8) {not run};
+\end{axis}
+\end{tikzpicture}
+\caption{\passone{} with 95\% Wilson intervals ($n = 50$). Dashed line: zero-shot base model. Rows share the same labels across panels; DeepSeekMath was not run with the 450-problem pool.}
+\label{fig:dotwhisker}
+\end{figure}
+
+\subsection{Main observations}
+\label{sec:observations}
+\begin{enumerate}[label=(O\arabic*),leftmargin=2.4em]
+  \item \textbf{GRPO improves on its SFT starting point.} Across the six SFT$\to$GRPO pairs (two models $\times$ \{V1, V2 exp1, V2 exp3\}), GRPO raised \passone{} in all six and \majk{} in five (the exception is DeepSeekMath V1, $0.20 \to 0.18$, one item). This answers RQ2--RQ3 positively \emph{relative to SFT}.
+  \item \textbf{SFT alone never exceeds the base model} (RQ1). The best case is a tie (Qwen SFT V1, \passone{} $0.18$), with \majk{} halving ($0.32 \to 0.16$). Much of the GRPO gain over SFT is therefore recovery of what SFT lost.
+  \item \textbf{The quality-filtered recipe (SFT V2) collapses both models}, to $0.06$ (Qwen) and $0.00$ (DeepSeekMath) \passone{}, with \emph{identical} results for the $[1,3]$ and $[1,10]$ bands. A data-quality effect would be expected to differ between bands; identical collapse points to the recipe. We trace a concrete mechanism in \cref{sec:eos}.
+  \item \textbf{The two model families respond differently.} The full pipeline lifts Qwen3-8B from $0.18$ to $0.30$ \passone{} and from $0.32$ to $0.36$ \majk{}. DeepSeekMath-7B never regains its zero-shot $0.32$; its best post-trained \passone{} is $0.18$.
+  \item \textbf{More mined prompts helped slightly.} With the exp1 SFT checkpoint, a 450-problem pool gave $0.30/0.36$ versus $0.26/0.34$ for 150 problems; this is two and one items respectively and not statistically distinguishable (\cref{tab:mcnemar}).
+\end{enumerate}
+
+\subsection{Which conclusions survive $n = 50$?}
+\label{sec:power}
+\Cref{tab:mcnemar} applies the exact McNemar test (\cref{eq:mcnemar}) to the key \passone{} comparisons. Since per-item predictions were not saved, we enumerate the discordant splits $(b, c)$ consistent with the observed totals: if model $A$ solves $m_A$ items and $B$ solves $m_B$, then $c - b = m_B - m_A$ and $b \le \min(m_A, n - m_B)$.
+
+\begin{table}[t]
+\centering
+\caption{Exact two-sided McNemar $p$-values for \passone{} comparisons, for each feasible number $b$ of items solved by $A$ but not by $B$ (shown as $b$--$c$). Bold: $p < 0.05$.}
+\label{tab:mcnemar}
+\small
+\begin{tabular}{@{}llcl@{}}
+\toprule
+Comparison ($A \to B$) & Items & Feasible $b$ & $p$ for $b = 0, 1, 2, \dots$ \\
+\midrule
+DeepSeekMath: base $\to$ SFT V2       & $16 \to 0$  & $\{16\}$     & \textbf{16--0: $3.1\times 10^{-5}$} \\
+Qwen: SFT V2 $[1,3]$ $\to$ GRPO (150)  & $3 \to 13$  & $0$--$3$     & \textbf{0.002}, \textbf{0.006}, \textbf{0.013}, \textbf{0.021} \\
+Qwen: SFT V2 $[1,3]$ $\to$ GRPO (450)  & $3 \to 15$  & $0$--$3$     & \textbf{0.0005}, \textbf{0.002}, \textbf{0.004}, \textbf{0.008} \\
+DeepSeekMath: SFT V2 $\to$ GRPO        & $0 \to 6$   & $\{0\}$      & \textbf{0--6: 0.031} \\
+DeepSeekMath: base $\to$ best post-trained & $16 \to 9$ & $7$--$16$ & \textbf{0.016}, \textbf{0.039}, 0.065, 0.092, \dots \\
+Qwen: base $\to$ SFT V2                & $9 \to 3$   & $6$--$9$     & \textbf{0.031}, 0.070, 0.109, 0.146 \\
+Qwen: base $\to$ best GRPO             & $9 \to 15$  & $0$--$9$     & \textbf{0.031}, 0.070, 0.109, 0.146, 0.180, \dots \\
+Qwen: GRPO 150 $\to$ GRPO 450          & $13 \to 15$ & $0$--$13$    & 0.50, 0.63, 0.69, \dots \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent
+Three conclusions are robust to the unknown pairing: the collapse of DeepSeekMath under SFT V2, GRPO's recovery from SFT V2 for both models, and (marginally) DeepSeekMath's post-trained variants being worse than its base model.
+The headline Qwen improvement over its base model ($0.18 \to 0.30$) is significant only if the GRPO model lost at most one of the nine items the base model solved; it should be read as suggestive.
+The effect of the larger mining pool is not detectable at this sample size.
+For context, at $n = 200$ the Wilson half-width around $0.30$ shrinks from about $0.12$ to about $0.06$.
+
+\paragraph{Preliminary prototype.}
+An earlier prototype fine-tuned DeepSeekMath-7B with QLoRA on 1{,}000 filtered rows (random 90/5/5 split) and reached $0.04$ \passone{} on 50 validation and 50 test items ($0.08$ and $0.06$ \majk{}) with $100\%$ format validity. The model had learned the output format but not the task, which motivated adding RL with a correctness reward.

@@ -1,0 +1,6 @@
+# qwen x exp1: SFT -> mine -> GRPO (main pipeline)
+extends: ../base.yaml
+
+run:
+  model_key: qwen
+  experiment: exp1

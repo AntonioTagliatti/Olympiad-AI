@@ -1,0 +1,15 @@
+cff-version: 1.2.0
+message: "If you use this code, please cite it as below."
+title: "Olympiad-AI: Supervised Fine-Tuning and Reinforcement Learning with Verifiable Rewards for Olympiad-Style Mathematics"
+authors:
+  - family-names: Proctor
+    given-names: Lauren
+    affiliation: Northeastern University
+  - family-names: Tagliatti
+    given-names: Antonio
+    affiliation: Northeastern University
+date-released: 2026-12-16
+version: 2.0.0
+license: MIT
+repository-code: "https://github.com/AntonioTagliatti/Olympiad-AI"
+keywords: [large language models, mathematical reasoning, GRPO, RLVR, QLoRA, supervised fine-tuning]

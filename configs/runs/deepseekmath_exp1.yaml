@@ -1,0 +1,10 @@
+# deepseekmath x exp1: SFT -> mine -> GRPO (main pipeline)
+extends: ../base.yaml
+
+run:
+  model_key: deepseekmath
+  experiment: exp1
+
+sft:
+  training:
+    max_seq_length: 1024   # as in v1 (sft_deepseekmath.yaml)

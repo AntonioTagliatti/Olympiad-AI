@@ -1,0 +1,116 @@
+\section{Post-hoc Engineering Audit}
+\label{sec:audit}
+
+Re-running the GPU experiments was not possible within the project budget, so after the experiments we audited the code that produced the checkpoints (preserved at the git tag \texttt{v1-colab}) line by line.
+This section reports the findings that bear on how the results should be read.
+Findings confirmed in code are stated as such; their effect on the reported numbers is a hypothesis unless stated otherwise, because testing it would require re-running inference on the original checkpoints.
+
+\subsection{SFT targets without an end-of-sequence token}
+\label{sec:eos}
+\paragraph{Finding (confirmed in code).}
+The SFT V2 data path tokenises the concatenation of prompt, reasoning and the answer line \tagstr{}~$y$ with \texttt{add\_special\_tokens=False} and never appends an end-of-sequence (EOS) token.
+The model therefore never observes where an answer \emph{ends}.
+Independently, the evaluator extracts the \emph{last} \tagstr{} match in the generated text (\cref{sec:extract}), and generation stops only at EOS or after 512 new tokens.
+
+\paragraph{Hypothesised mechanism.}
+A model fine-tuned on targets with no terminator learns that text continues after the answer line. Under greedy decoding it plausibly emits its answer and then keeps going---for instance, with a new \texttt{Problem:} \dots \tagstr{} block in the style of the training data---until the token limit.
+The evaluator then scores the last tagged integer, an answer to a problem the model invented.
+This mechanism predicts exactly the signature we observe: high format validity together with near-zero accuracy (averaged over runs, greedy format validity was $0.92$ and per-problem any-valid $0.99$), and an outcome that is independent of the quality band, since the defect is in the recipe, not the data (observation O3).
+
+\paragraph{Why GRPO would repair it (hypothesis).}
+In GRPO, completions are capped at 256 tokens and TRL ends a completion at EOS. A completion that is cut off before any answer receives the lowest reward class ($-1.3$), whereas one that states an answer and stops receives at least $+0.3$; the group-relative update therefore favours completions that answer early and terminate, which would reintroduce the missing stopping behaviour.
+This is consistent with GRPO recovering most of the loss (\cref{tab:mcnemar}), but we have not verified it on the checkpoints.
+
+\paragraph{Fix.}
+The released code appends EOS to every target that was not truncated (truncated targets receive none, so the model is not taught to stop mid-solution); the v1 behaviour can be restored with a configuration flag. The cheapest confirmation would be to inspect raw greedy generations from an SFT V2 checkpoint for text after the first \tagstr{} line.
+
+\subsection{Reward--metric parser mismatch}
+\label{sec:parser}
+\paragraph{Finding (confirmed in code).}
+The v1 GRPO correctness reward used its own extractor: the \emph{first} match of \verb|FINAL_ANSWER\s*:\s*(-?\d+)|, falling back to the last signed integer of any length.
+Evaluation used the \emph{last} match of a 1--5 digit pattern.
+The two agree whenever a completion contains a single tag, but disagree precisely in the failure mode of \cref{sec:eos}: a completion with several tags was rewarded for its first answer and scored on its last.
+The released code uses a single extractor for rewards, mining and evaluation, with tests that pin this.
+
+\subsection{Why GRPO with $G = 2$ on mined failures gives a weak signal}
+\label{sec:zerovar}
+Under \cref{eq:adv}, a group in which all completions receive the same reward has $\hat A_i = 0$ for every $i$ and contributes no policy gradient; only the KL term acts.
+Suppose that for a given prompt the reward of a sampled completion falls into class $c$ of \cref{tab:reward} with probability $q_c$, independently across the $G$ samples. Then
+\begin{equation}
+  \Pr[\text{zero-variance group}] = \sum_{c} q_c^{\,G}.
+  \label{eq:zerovar}
+\end{equation}
+In the simplest case of two classes (every completion is tagged and either correct, with probability $p$, or wrong) this is $p^G + (1-p)^G$, and for $G = 2$
+\begin{equation}
+  p^2 + (1-p)^2 \;=\; 1 - 2p(1-p) \;\ge\; \tfrac{1}{2},
+\end{equation}
+with equality only at $p = 1/2$. So \emph{at least half} of all groups carry no gradient for any prompt, and far more for the prompts mining selects, which by construction have low $p$ (\cref{tab:zerovar}).
+Two further properties of the setup make this worse.
+First, two \emph{different} wrong answers both receive $+0.3$, so wrong-but-diverse groups are also zero-variance.
+Second, the 256-token completion cap is shorter than the 512-token evaluation budget and much shorter than SFT targets of up to 2048 tokens, so many completions are cut off before any answer and both members of a group receive $-1.3$.
+Finally, for $G = 2$ the unbiased group standard deviation of two distinct rewards $r_1 \neq r_2$ is $|r_1 - r_2|/\sqrt{2}$, so
+\begin{equation}
+  \hat A_{1,2} = \pm\frac{|r_1 - r_2|/2}{|r_1 - r_2|/\sqrt{2} + \epsilon} \approx \pm \frac{1}{\sqrt 2}
+\end{equation}
+\emph{regardless of the reward gap}: a correct-versus-wrong pair ($1.3$ vs $0.3$) and a tagged-versus-untagged wrong pair ($0.3$ vs $-0.1$) receive the same update magnitude. The reward weights matter only through the ordering they induce within a group.
+
+\begin{table}[t]
+\centering
+\caption{Probability that a group carries zero advantage, $p^G + (1-p)^G$, for binary correctness with success probability $p$ (\cref{eq:zerovar}).}
+\label{tab:zerovar}
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+$p$ & $G = 2$ & $G = 4$ & $G = 8$ & $G = 16$ \\
+\midrule
+0.05 & 0.91 & 0.82 & 0.66 & 0.44 \\
+0.10 & 0.82 & 0.66 & 0.43 & 0.19 \\
+0.25 & 0.63 & 0.32 & 0.10 & 0.01 \\
+0.50 & 0.50 & 0.13 & 0.01 & 0.00 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\noindent
+A CPU smoke test of the released pipeline with a tiny random model reproduces the degenerate case (the logged fraction of zero-standard-deviation groups is $1.0$ and the gradient norm is $0$).
+That GRPO nonetheless improved on SFT in every pair suggests that the informative minority of groups---largely ``answered and stopped'' versus ``cut off'' (\cref{sec:eos})---carried a strong signal. A larger group ($G = 8$--$16$), a completion budget matched to evaluation, and filtering of zero-variance groups~\citep{yu2025dapo} are the obvious next steps.
+
+\subsection{Truncation and length mismatch}
+SFT targets are right-truncated at $L_{\max}$ (2048 or 1024 tokens). For any reference solution longer than that, the \tagstr{} line---the only part that is scored---is removed from the target.
+Because the quality rating gives only 10 of 100 points to length (\cref{sec:quality}), even the strictest band keeps long solutions, and DeepSeekMath, trained at 1024 tokens, is the more exposed of the two models.
+The token budgets also differ across stages (SFT up to 2048, mining and evaluation 512, GRPO 256), so each stage optimises a slightly different problem.
+
+\subsection{Evaluation-set overlap risk for V2}
+\label{sec:overlap}
+Every model was evaluated on the V1 test split. According to the course report, the V1 models trained on the train split of the same problem-level partition, so their test items are held out by construction.
+The V2 data were prepared separately (after quality filtering and with a different $N$), and nothing guarantees that V1 test problems are absent from the V2 training splits.
+Any overlap would inflate V2 scores. It clearly did not drive the SFT V2 results ($\le 0.06$), but it could flatter the V2$\to$GRPO rows, which include the best Qwen result.
+The released repository includes a CPU-only script that measures this overlap on the first 50 test items; it had not been run at the time of writing.
+
+\subsection{Other caveats}
+\begin{itemize}[leftmargin=1.6em]
+  \item \textbf{Native format of the models.} Qwen3-8B is a hybrid ``thinking'' model; we prompted it with a raw text template rather than its chat template and allowed 512 new tokens, far below its typical reasoning length. DeepSeekMath-7B-Instruct likewise has its own chat format. Zero-shot numbers should be read as ``under this format and budget'', not as the models' capabilities.
+  \item \textbf{Hyperparameter-search split.} The search script scores trials with the evaluation stage, whose default split is \texttt{test}. Which split the trials actually used is not recorded; if it was \texttt{test}, the learning-rate choice carries a small selection bias.
+  \item \textbf{Mining prompt.} Mining sampled from the bare problem block, without the system prompt used in evaluation and GRPO, and decoded prompt and completion together, so the last-integer fallback could pick up a number from the problem statement. Both are fixed in the released code.
+  \item \textbf{Shared output folder.} The 150- and 450-problem Qwen GRPO runs wrote to the same checkpoint directory. Both were evaluated (\cref{tab:main} reports both), so the reported numbers are unaffected; only the checkpoint now on disk is ambiguous.
+\end{itemize}
+
+\section{Discussion}
+\label{sec:discussion}
+
+\paragraph{What the pipeline buys.}
+Relative to SFT, failure-mined GRPO is the most reliable component we tested: it never made \passone{} worse and its recovery from the broken SFT recipe is statistically clear.
+Relative to the base models, the picture is weaker. Only Qwen3-8B ends above its starting point, and that gain is not significant unless the GRPO model kept nearly every problem the base model solved.
+
+\paragraph{Why the families differ (hypotheses).}
+DeepSeekMath-7B was continually pre-trained on a large mathematical corpus and instruction-tuned for its own format. One reading, offered in the course report, is that its weights already sit in a well-tuned region for mathematical reasoning and that adapting them on a small, noisier subset in an unfamiliar format disrupts useful behaviour (a form of catastrophic forgetting). Two more mundane factors are equally consistent with the data: its shorter SFT context (1024 tokens) makes answer-line truncation more frequent, and our template differs from its native chat format. Qwen3-8B is a more general model and, under our short budget, starts lower, leaving more room for format- and termination-related gains.
+
+\paragraph{Error modes.}
+Qualitative inspection during the project surfaced four recurring failure modes: arithmetic slips late in an otherwise sound solution; missing or unextractable final answers; reasoning drift, where a valid setup diverges into an irrelevant line of argument; and low agreement across samples on harder problems (mean agreement $0.47$), which limits what majority voting can recover.
+
+\section{Limitations and Ethical Considerations}
+\label{sec:limitations}
+\paragraph{Limitations.}
+(i) \emph{Sample size}: $n = 50$ supports only large effects (\cref{sec:power}), and the evaluation set may contain slightly fewer than 50 distinct problems. (ii) \emph{Single seed}: every configuration was trained once, so run-to-run variance is unmeasured. (iii) \emph{Aggregate-only logging}: per-item predictions were not saved, which rules out exact paired tests. (iv) \emph{Confounds}: the SFT V1 and V2 recipes differ in several ways at once (data size, splits, loss masking, tokenisation path), so the collapse cannot be attributed to a single change from the results alone; the audit supplies a mechanism, not an ablation. (v) \emph{Scope}: integer-answer problems only; no proofs, tool use, or symbolic verification. (vi) \emph{Quality rating}: a heuristic, not validated against human judgement.
+
+\paragraph{Ethics.}
+Mathematical reasoning models can produce confident, fluent and wrong solutions; in educational use this can mislead students who do not verify answers, which is why we evaluate by exact answer rather than by the plausibility of reasoning. Stronger open models could also be used for academic dishonesty. We used only public data and open-weight models, and release code and configurations so that our claims can be checked.

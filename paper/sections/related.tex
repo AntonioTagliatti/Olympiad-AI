@@ -1,0 +1,26 @@
+\section{Related Work}
+\label{sec:related}
+
+\paragraph{Data for mathematical reasoning.}
+The AIMO-2 winning solution~\citep{moshkov2025aimo2} released OpenMathReasoning: roughly 540K unique problems (largely from Art of Problem Solving forums) with 3.2M long chain-of-thought (CoT) solutions, 1.7M tool-integrated reasoning solutions, and over 500K solution-selection (GenSelect) examples.
+Their final system solved 34 of 50 problems on the private AIMO-2 leaderboard.
+We use only the CoT portion and none of the tool-integrated or selection machinery, which were beyond our compute budget.
+Earlier benchmarks such as GSM8K~\citep{cobbe2021gsm8k} and MATH~\citep{hendrycks2021math} are approaching saturation for frontier models; Omni-MATH~\citep{gao2024omnimath} provides 4,428 olympiad-level problems across 33 sub-domains on which strong models still struggle.
+
+\paragraph{Math-specialised base models.}
+DeepSeekMath-7B~\citep{shao2024deepseekmath} continues pre-training a code model (DeepSeek-Coder-Base-v1.5) on a 120B-token mathematical corpus and is a strong open 7B baseline on GSM8K and MATH.
+Qwen3~\citep{qwen2025qwen3} is a newer general-purpose family with dense and mixture-of-experts variants and a unified ``thinking''/``non-thinking'' inference mode; we use the dense 8B model.
+Comparing a domain-specialised and a general reasoning model under an identical pipeline is one of our design axes.
+
+\paragraph{Reinforcement learning with verifiable rewards.}
+GRPO~\citep{shao2024deepseekmath} replaces PPO's~\citep{schulman2017ppo} learned value function with a group baseline: several completions are sampled per prompt and each completion's reward is standardised within its group.
+DeepSeek-R1~\citep{deepseekai2025r1} showed that GRPO with simple rule-based correctness and format rewards can elicit long-form reasoning at scale.
+ReFT~\citep{luong2024reft} showed that an SFT warm-up followed by RL over sampled reasoning paths improves over SFT alone without additional annotated data.
+Later work observed that prompts whose sampled completions all receive the same reward contribute no gradient and proposed filtering them (dynamic sampling in DAPO~\citep{yu2025dapo}); our audit (\cref{sec:audit}) quantifies this effect for our setting.
+
+\paragraph{Parameter-efficient fine-tuning.}
+LoRA~\citep{hu2022lora} trains low-rank updates to frozen weight matrices; QLoRA~\citep{dettmers2023qlora} additionally stores the frozen base model in 4-bit NormalFloat (NF4) with double quantisation, enabling 7--8B fine-tuning on a single GPU.
+We use QLoRA for SFT and bf16 LoRA for GRPO, implemented with Hugging Face TRL~\citep{vonwerra2020trl}, and tune SFT hyperparameters with Optuna~\citep{akiba2019optuna}.
+
+\paragraph{Positioning.}
+Our work does not propose a new algorithm. It contributes a carefully documented, small-compute replication of the SFT$\to$GRPO recipe on olympiad-style integer-answer problems, a comparison of two model families under that recipe, and---unusually for a project at this scale---an explicit treatment of statistical power and a code-level audit of why some configurations failed.

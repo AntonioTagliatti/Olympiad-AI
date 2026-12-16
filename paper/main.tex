@@ -1,0 +1,82 @@
+\documentclass[10pt]{article}
+
+% ---------------------------------------------------------------- packages
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs}
+\usepackage{threeparttable}
+\usepackage{xcolor}
+\usepackage{graphicx}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{enumitem}
+\usepackage{float}
+\usepackage{listings}
+\usepackage{algorithm}
+\usepackage[noend]{algpseudocode}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds,calc}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[colorlinks=true,linkcolor=blue!60!black,citecolor=blue!60!black,urlcolor=blue!60!black]{hyperref}
+\usepackage{xurl}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+% ---------------------------------------------------------------- macros
+\newcommand{\passone}{pass@1}
+\newcommand{\majk}{maj@8}
+\newcommand{\tagstr}{\texttt{FINAL\_ANSWER:}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\1}{\mathbb{1}}
+\DeclareMathOperator{\clip}{clip}
+\DeclareMathOperator{\round}{round}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\ci}[2]{\,{\scriptsize[#1,\,#2]}}
+
+\lstset{
+  basicstyle=\ttfamily\footnotesize,
+  breaklines=true,
+  columns=fullflexible,
+  frame=single,
+  rulecolor=\color{black!30},
+  backgroundcolor=\color{black!3},
+  xleftmargin=2pt, xrightmargin=2pt,
+  showstringspaces=false,
+}
+
+\setlist{itemsep=2pt,topsep=4pt}
+
+\title{\textbf{Supervised Fine-Tuning and Failure-Mined GRPO\\for Olympiad-Style Integer-Answer Mathematics}\\[4pt]
+\large A Controlled Study on Qwen3-8B and DeepSeekMath-7B at Student-Scale Compute}
+
+\author{Lauren Proctor \qquad Antonio Tagliatti\\[2pt]
+Khoury College of Computer Sciences, Northeastern University\\
+\small DS 5500 Capstone: Applications in Data Science \quad·\quad December 2026\\
+\small Code: \url{https://github.com/AntonioTagliatti/Olympiad-AI}}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\input{sections/abstract}
+\input{sections/introduction}
+\input{sections/related}
+\input{sections/data}
+\input{sections/method}
+\input{sections/evaluation}
+\input{sections/results}
+\input{sections/analysis}
+\input{sections/conclusion}
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\appendix
+\input{sections/appendix}
+
+\end{document}

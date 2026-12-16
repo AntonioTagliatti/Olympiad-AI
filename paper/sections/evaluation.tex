@@ -1,0 +1,32 @@
+\section{Evaluation Protocol}
+\label{sec:eval}
+
+\subsection{Metrics}
+Let $\{(x_i, y_i)\}_{i=1}^{n}$ be the test items ($n = 50$), all prompted with the system prompt and template of \cref{sec:format} and allowed at most 512 new tokens.
+\begin{align}
+  \text{\passone} &= \frac{1}{n}\sum_{i=1}^{n} \1\big[g(o_i^{\text{greedy}}) = y_i\big], \\
+  \text{\majk} &= \frac{1}{n}\sum_{i=1}^{n} \1\big[\hat a_i = y_i\big], \qquad \hat a_i = \argmax_a \mathrm{count}_{V_i}(a),\; V_i = \{g(o_{i,j}) \neq \varnothing\}_{j=1}^{8},
+\end{align}
+where $o_i^{\text{greedy}}$ is the greedy decode and $o_{i,1}, \dots, o_{i,8}$ are samples at temperature $0.7$ and top-$p$ $0.95$; \majk{} is self-consistency voting~\citep{wang2023selfconsistency} over valid answers only.
+We also track the greedy format-validity rate $\frac{1}{n}\sum_i \1[g(o_i^{\text{greedy}}) \neq \varnothing]$, the per-sample format-validity rate $\frac{1}{8n}\sum_{i,j}\1[g(o_{i,j}) \neq \varnothing]$, the per-problem any-valid rate $\frac{1}{n}\sum_i \1[V_i \neq \emptyset]$, and the mean agreement $\frac{1}{n}\sum_i \alpha_i$ with $\alpha_i$ as in \cref{sec:mining}.
+Note that format validity is a property of the \emph{extracted} answer, not of correctness: a model can be fully format-valid and always wrong, which turns out to matter (\cref{sec:audit}).
+
+\subsection{Statistical treatment}
+\label{sec:stats}
+\paragraph{Intervals.}
+For an accuracy $\hat p = m/n$ we report the 95\% Wilson score interval~\citep{wilson1927},
+\begin{equation}
+  \frac{\hat p + \frac{z^2}{2n}}{1 + \frac{z^2}{n}} \;\pm\; \frac{z}{1 + \frac{z^2}{n}}\sqrt{\frac{\hat p(1-\hat p)}{n} + \frac{z^2}{4n^2}}, \qquad z = 1.96,
+  \label{eq:wilson}
+\end{equation}
+which, unlike the normal approximation, remains well-behaved near $0$ and for small $n$.
+At $n = 50$ one item is worth two percentage points and intervals are roughly $\pm 10$--$13$ points wide in the range we observe.
+
+\paragraph{Paired comparison.}
+Because every model is scored on the same items, two models $A$ and $B$ should be compared with a paired test rather than by overlapping intervals.
+Let $b$ be the number of items $A$ solves and $B$ does not, and $c$ the reverse. Under the null hypothesis of equal accuracy the discordant items are fair coin flips, giving the exact two-sided McNemar test~\citep{mcnemar1947}
+\begin{equation}
+  p = \min\!\left(1,\; 2\sum_{i=0}^{\min(b,c)} \binom{b+c}{i} 2^{-(b+c)}\right).
+  \label{eq:mcnemar}
+\end{equation}
+The original runs saved only aggregate metrics, not per-item predictions, so $b$ and $c$ are unknown; in \cref{sec:results} we therefore report the test under the scenarios consistent with the observed totals. The released code saves per-item predictions so that \cref{eq:mcnemar} can be computed directly in future runs.

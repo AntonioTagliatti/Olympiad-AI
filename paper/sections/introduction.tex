@@ -1,0 +1,27 @@
+\section{Introduction}
+\label{sec:intro}
+
+Proprietary language models now solve a large share of competition mathematics, while open models of a size that fits on a single GPU remain markedly weaker on olympiad-level problems that require long, multi-step reasoning.
+The AI Mathematical Olympiad (AIMO) Progress Prize on Kaggle makes this gap concrete: participants must solve olympiad problems written in \LaTeX{} with open-weight models, under a fixed compute budget, and each answer is a single integer in $[0, 99999]$ graded by exact match.
+The winning AIMO-2 system~\citep{moshkov2025aimo2} combined a very large synthetic corpus (OpenMathReasoning), tool-integrated reasoning, and learned solution selection; DeepSeekMath~\citep{shao2024deepseekmath} and DeepSeek-R1~\citep{deepseekai2025r1} showed that reinforcement learning with verifiable, rule-based rewards (GRPO) is an effective and comparatively cheap post-training signal for mathematics.
+
+This report asks a narrower, practical question: \emph{with student-scale compute (single Colab A100/H100 sessions) and parameter-efficient training, which parts of an SFT$\to$RL pipeline actually move accuracy on integer-answer olympiad problems, and how confidently can we tell?}
+We pursue three research questions:
+\begin{description}[leftmargin=2.4em,labelindent=0pt]
+  \item[RQ1] Does supervised fine-tuning on curated chain-of-thought traces improve accuracy over the base model?
+  \item[RQ2] Does reinforcement learning on \emph{mined failures}---problems the model gets wrong, answers inconsistently, or formats badly---reduce those failures?
+  \item[RQ3] Does GRPO improve on SFT alone, and does the answer depend on the base model?
+\end{description}
+
+\paragraph{Contributions.}
+\begin{enumerate}[leftmargin=1.6em]
+  \item \textbf{A reproducible, leakage-aware pipeline} (data filtering, a closed-form heuristic quality rating, problem-level splits, QLoRA SFT, failure mining, GRPO with verifiable rewards, and evaluation) packaged as a single command-line tool with configuration inheritance and unit tests that pin prompts, quality ratings, and split membership to the configuration that produced our checkpoints (\cref{sec:repro}).
+  \item \textbf{A controlled comparison} of two 7--8B models (a general reasoning model and a math-specialised model) across two SFT recipes, two data-quality bands, and three RL data budgets, all scored on the same 50 held-out problems (\cref{sec:results}).
+  \item \textbf{An honest uncertainty analysis}: Wilson intervals for every number and an exact McNemar sensitivity analysis showing which conclusions survive $n = 50$ (\cref{sec:stats}).
+  \item \textbf{A post-hoc engineering audit} that identifies a concrete, code-level mechanism for the largest effect in our results---the collapse of the quality-filtered SFT recipe---and derives the expected fraction of zero-advantage groups in GRPO with two samples per prompt, explaining why the RL signal was weak (\cref{sec:audit}).
+\end{enumerate}
+
+\paragraph{Summary of findings.}
+GRPO raised \passone{} over its SFT starting point in every one of six SFT$\to$GRPO pairs (and \majk{} in five), but SFT never exceeded the base model, so much of the GRPO gain is recovery.
+Qwen3-8B benefits from the full pipeline (\passone{} $0.18 \to 0.30$); DeepSeekMath-7B, already heavily specialised for mathematics, does not regain its zero-shot \passone{} of $0.32$.
+With 50 test problems a single problem is worth two percentage points, so we treat the large effects (SFT collapse to $0$--$6\%$, GRPO recovery to $26$--$30\%$) as robust and the small ones (e.g.\ \majk{} $0.32 \to 0.36$) as within noise.

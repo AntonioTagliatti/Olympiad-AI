@@ -1,0 +1,170 @@
+\section{Method}
+\label{sec:method}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=5mm and 10mm,
+  stage/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, minimum height=11mm, text width=21mm, fill=white},
+  data/.style={draw, align=center, font=\footnotesize, minimum height=9mm, text width=21mm, fill=black!4},
+  arr/.style={-{Stealth[length=2mm]}, semithick},
+  lab/.style={font=\scriptsize, midway, inner sep=1pt},
+]
+\node[data]  (omr)  {OpenMath-\\Reasoning (CoT)};
+\node[stage, right=of omr] (prep) {\textbf{prepare}\\filter, rate,\\problem split};
+\node[stage, right=of prep] (sft)  {\textbf{SFT}\\QLoRA, completion-\\only loss};
+\node[stage, right=of sft]  (mine) {\textbf{mine}\\$k{=}8$ samples,\\failure predicate};
+\node[stage, right=of mine] (grpo) {\textbf{GRPO}\\verifiable\\rewards};
+\node[stage, below=10mm of mine] (eval) {\textbf{evaluate}\\\passone, \majk};
+\node[data, below=10mm of prep] (test) {fixed test set\\($n = 50$)};
+
+\draw[arr] (omr) -- (prep);
+\draw[arr] (prep) -- node[lab, above=2pt] {train} (sft);
+\draw[arr] (sft) -- (mine);
+\draw[arr] (mine) -- node[lab, above=2pt] {RL} (grpo);
+\draw[arr] (prep.north) to[out=25,in=155] node[lab, above] {val2 (mining pool)} (mine.north);
+\draw[arr] (prep) -- (test);
+\draw[arr] (test.east) -- ++(6mm,0) |- ($(eval.north west)!0.78!(eval.south west)$);
+\draw[arr] (sft.south) |- ($(eval.north west)!0.25!(eval.south west)$);
+\draw[arr] (grpo.south) |- (eval.east);
+\end{tikzpicture}
+\caption{Pipeline. Every stage shares one prompt template and one answer-extraction function (in the released code; see \cref{sec:audit} for the v1 deviation). The mining pool (\texttt{val2}) is disjoint from SFT data and from the test set within a recipe.}
+\label{fig:pipeline}
+\end{figure}
+
+\subsection{Prompt and completion format}
+\label{sec:format}
+All stages use a plain-text template (no chat template). A prompt is the system prompt (\cref{app:prompt}), a blank line, and a problem block; the SFT target is the reference reasoning followed by a tagged answer line:
+\begin{lstlisting}
+<system prompt>
+
+Problem:
+<problem>
+
+Solution:
+<reasoning>
+FINAL_ANSWER: <integer>
+\end{lstlisting}
+The answer tag gives a deterministic extraction target and lets format adherence be measured and rewarded separately from correctness.
+
+\subsection{Answer extraction}
+\label{sec:extract}
+The extraction function $g$ takes the \emph{last} match of \verb|FINAL_ANSWER:\s*([0-9]{1,5})\b|; if there is none it falls back to the last standalone 1--5 digit integer in the text.
+The result is normalised (whitespace and thousands separators removed, leading zeros stripped) and returned only if it lies in $[0, 99999]$; otherwise $g(o) = \varnothing$.
+A completion is \emph{format-valid} if $g(o) \neq \varnothing$.
+
+\subsection{Supervised fine-tuning}
+Let $z = (z_1, \dots, z_T)$ be the token sequence of prompt and target, truncated to $L_{\max}$ tokens, and let $\mathcal{C} \subseteq \{1, \dots, T\}$ be the positions of target tokens.
+SFT V2 minimises the completion-only negative log-likelihood
+\begin{equation}
+  \mathcal{L}_{\text{SFT}}(\theta) = - \frac{1}{\sum_{z} |\mathcal{C}(z)|} \sum_{z \in \mathcal{B}} \sum_{t \in \mathcal{C}(z)} \log \pi_\theta(z_t \mid z_{<t}),
+  \label{eq:sft}
+\end{equation}
+i.e.\ prompt tokens are masked from the loss (label $-100$) so that capacity is spent on reasoning and the answer line rather than on reproducing problem statements.
+SFT V1 used a standard SFT pipeline on the V1 data; V2 added quality filtering, completion-only loss, pre-tokenised inputs with a custom padding collator, and early stopping on validation loss.
+
+\paragraph{QLoRA.}
+Each adapted weight matrix $W_0 \in \mathbb{R}^{d \times k}$ is frozen in 4-bit NF4 with double quantisation (bf16 compute) and augmented with a trainable low-rank update,
+\begin{equation}
+  W = W_0 + \frac{\alpha}{r} B A, \qquad B \in \mathbb{R}^{d \times r},\; A \in \mathbb{R}^{r \times k},
+\end{equation}
+with $r = 16$, $\alpha = 32$, dropout $0.05$, applied to all attention and MLP projections (\texttt{q,k,v,o,gate,up,down}).
+Training uses AdamW at learning rate $1.80 \times 10^{-5}$ with 50 warm-up steps, per-device batch 1 with 8 gradient-accumulation steps, one epoch, gradient checkpointing, no sequence packing, and $L_{\max} = 2048$ (Qwen3-8B) or $1024$ (DeepSeekMath-7B) tokens.
+Validation loss is computed every 500 steps; early stopping (patience 3) and best-checkpoint selection use validation loss.
+These are the values in the archived V2 configuration; the V1 recipe predates it and its settings are recorded in the repository only insofar as they are described above.
+
+\paragraph{Hyperparameter search.}
+The learning rate was chosen with Optuna~\citep{akiba2019optuna} over the space in \cref{tab:optuna}. Each trial trains an adapter and scores it by \passone{} on at most 100 held-out rows (\majk{} on at most 50), with sequence packing disabled.
+The selected learning rate, $1.8018 \times 10^{-5}$, is used in every SFT run; the accumulation steps, warm-up and maximum length used in the final runs all lie inside the search space.
+
+\begin{table}[t]
+\centering
+\caption{Optuna search space for SFT.}
+\label{tab:optuna}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Hyperparameter & Space & Final \\
+\midrule
+learning rate & log-uniform $[1 \times 10^{-5}, 5 \times 10^{-5}]$ & $1.8018 \times 10^{-5}$ \\
+gradient accumulation steps & $\{4, 8, 16\}$ & 8 \\
+maximum sequence length & $\{1024, 1536, 2048\}$ & 2048 (Qwen), 1024 (DeepSeekMath) \\
+warm-up steps & $\{10, 50, 100\}$ & 50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Failure mining}
+\label{sec:mining}
+RL signal exists only where the policy is not already reliably correct, so we spend the GRPO budget on problems the SFT model handles poorly.
+For each problem $(x, y)$ in a mining pool of the first $M$ problems of a held-out split ($M = 250$ for V1, $M \in \{150, 450\}$ for V2), the SFT model samples $k = 8$ completions $o_1, \dots, o_k$ (temperature $0.7$, top-$p$ $0.95$, at most 512 new tokens).
+Let $V = \{g(o_j) : g(o_j) \neq \varnothing\}$ be the multiset of valid answers, $\hat a = \argmax_a \mathrm{count}_V(a)$ the majority answer (ties broken by first occurrence; $\hat a = \varnothing$ if $V = \emptyset$), and define
+\begin{equation}
+  \text{agreement } \alpha = \frac{\mathrm{count}_V(\hat a)}{|V|}, \qquad \text{format validity } \phi = \frac{|V|}{k}.
+\end{equation}
+A problem is \emph{mined} if the failure predicate
+\begin{equation}
+  F(x, y) = \underbrace{\1[\hat a \neq y]}_{\text{majority wrong}} \;\lor\; \underbrace{\1[\alpha < 0.5]}_{\text{low agreement}} \;\lor\; \underbrace{\1[\phi < 0.5]}_{\text{low format validity}} \;\lor\; \underbrace{\1[V = \emptyset]}_{\text{no valid extraction}}
+  \label{eq:mine}
+\end{equation}
+holds. ($V = \emptyset$ implies $\hat a = \varnothing \neq y$, so the last clause is subsumed by the first; it is kept as a separate diagnostic.)
+Mined prompts store the problem block; the GRPO stage prepends the system prompt.
+The report tabulates these runs as ``$\approx$150 / $\approx$250 / $\approx$450 mined problems''; in the configuration these are the pool sizes $M$, and the number of problems that satisfied \cref{eq:mine} is not recorded in the report.
+
+\subsection{Group Relative Policy Optimisation}
+\label{sec:grpo}
+For each prompt $q$, GRPO samples a group of $G$ completions $\{o_i\}_{i=1}^G \sim \pi_{\theta_{\text{old}}}(\cdot \mid q)$, scores them with the reward $r_i = r(o_i, y)$ below, and standardises rewards within the group:
+\begin{equation}
+  \hat A_i = \frac{r_i - \bar r}{\sigma_r + \epsilon}, \qquad \bar r = \frac{1}{G}\sum_{j} r_j, \qquad \sigma_r = \sqrt{\frac{1}{G-1}\sum_j (r_j - \bar r)^2}, \qquad \epsilon = 10^{-4}.
+  \label{eq:adv}
+\end{equation}
+The policy maximises the clipped surrogate with a KL penalty to the reference (initial) policy~\citep{shao2024deepseekmath}:
+\begin{equation}
+  \mathcal{J}(\theta) = \E\left[\frac{1}{G}\sum_{i=1}^{G}\frac{1}{|o_i|}\sum_{t=1}^{|o_i|}\Big(\min\big(\rho_{i,t}\hat A_i,\; \clip(\rho_{i,t}, 1-\varepsilon, 1+\varepsilon)\,\hat A_i\big) - \beta\, \mathbb{D}_{i,t}\Big)\right],
+  \label{eq:grpo}
+\end{equation}
+where $\rho_{i,t} = \pi_\theta(o_{i,t} \mid q, o_{i,<t}) / \pi_{\theta_{\text{old}}}(o_{i,t} \mid q, o_{i,<t})$ and $\mathbb{D}_{i,t} = \frac{\pi_{\text{ref}}}{\pi_\theta} - \log\frac{\pi_{\text{ref}}}{\pi_\theta} - 1$ is the per-token unbiased KL estimator (probabilities evaluated at $o_{i,t}$).
+We use TRL's \texttt{GRPOTrainer}~\citep{vonwerra2020trl}; the GRPO runs installed the latest TRL release at run time, so the exact token-averaging convention in \cref{eq:grpo} follows that version.
+With one optimisation step per generation batch (TRL's default), $\rho_{i,t} = 1$ at the update and clipping is inactive, so the gradient reduces to a group-baselined policy gradient plus the KL term.
+Hyperparameters: $G = 2$ completions per prompt, at most 384 prompt and 256 completion tokens, $\beta = 0.04$, AdamW at $5 \times 10^{-6}$, per-device batch 1 with 4 accumulation steps, one epoch over the mined prompts, bf16 base weights (no quantisation) with a fresh LoRA adapter of the same shape as in SFT, initialised from the SFT checkpoint.
+
+\paragraph{Reward.}
+The reward is a sum of three rule-based terms:
+\begin{equation}
+  r(o, y) =
+  \underbrace{\begin{cases}
+    +1 & g(o) = y\\
+    \phantom{+}0 & g(o) \notin \{y, \varnothing\}\\
+    -1 & g(o) = \varnothing
+  \end{cases}}_{\text{correctness}}
+  \;+\;
+  \underbrace{\begin{cases}
+    +0.2 & \text{tag present}\\
+    -0.2 & \text{otherwise}
+  \end{cases}}_{\text{format}}
+  \;+\;
+  \underbrace{\begin{cases}
+    +0.1 & g(o) \neq \varnothing\\
+    -0.1 & \text{otherwise}
+  \end{cases}}_{\text{range}},
+  \label{eq:reward}
+\end{equation}
+where ``tag present'' means the text matches \verb|FINAL_ANSWER\s*:\s*-?\d+|.
+\Cref{tab:reward} lists the resulting reward classes. Because rewards are standardised within each group (\cref{eq:adv}), only their \emph{ordering} within a group matters for $G = 2$: any two distinct rewards give $\hat A = \pm 1/\sqrt{2}$ regardless of the gap (\cref{sec:audit}).
+
+\begin{table}[t]
+\centering
+\caption{Reward classes induced by \cref{eq:reward}.}
+\label{tab:reward}
+\begin{tabular}{@{}lc@{}}
+\toprule
+Outcome & $r$ \\
+\midrule
+correct answer, tagged & $+1.3$ \\
+correct answer via fallback (no tag) & $+0.9$ \\
+wrong answer, tagged & $+0.3$ \\
+wrong answer via fallback (no tag) & $-0.1$ \\
+tag present but no valid answer (e.g.\ negative or $>$5 digits, no other integer) & $-0.9$ \\
+no answer at all & $-1.3$ \\
+\bottomrule
+\end{tabular}
+\end{table}
