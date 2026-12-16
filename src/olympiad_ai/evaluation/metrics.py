@@ -10,7 +10,7 @@ it behaves well near 0 and for small n, unlike the normal approximation.
 from __future__ import annotations
 
 import math
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 
 def wilson_interval(successes: int, n: int, z: float = 1.96) -> tuple[float, float]:
@@ -50,10 +50,6 @@ class Accuracy:
     @property
     def ci95(self) -> tuple[float, float]:
         return wilson_interval(self.correct, self.n)
-
-    def to_dict(self) -> dict:
-        lo, hi = self.ci95
-        return {**asdict(self), "rate": self.rate, "ci95_low": lo, "ci95_high": hi}
 
 
 def format_rate(rate: float | None, n: int | None = None) -> str:

@@ -1,6 +1,6 @@
 import pytest
 
-from olympiad_ai.evaluation.metrics import Accuracy, format_rate, mcnemar_exact_p, wilson_interval
+from olympiad_ai.evaluation.metrics import format_rate, mcnemar_exact_p, wilson_interval
 
 
 def test_wilson_known_values():
@@ -12,11 +12,6 @@ def test_wilson_edges():
     assert wilson_interval(0, 0) == (0.0, 0.0)
     lo, hi = wilson_interval(0, 50)
     assert lo == 0.0 and 0 < hi < 0.1
-
-
-def test_accuracy_dict():
-    d = Accuracy(5, 50).to_dict()
-    assert d["rate"] == 0.1 and d["ci95_low"] < 0.1 < d["ci95_high"]
 
 
 def test_mcnemar():

@@ -44,9 +44,8 @@ def test_overrides_chain():
     large = RunConfig.from_file(CONFIGS / "runs" / "qwen_exp1_large.yaml")
     assert large.section("mine")["max_items"] == 450
     assert large.path("mined").endswith("rl_train/mined_qwen_large")
-    nosft = RunConfig.from_file(CONFIGS / "runs" / "deepseekmath_exp1_nosft.yaml")
-    assert nosft.resolve_model(nosft.section("grpo")["start_from"]) == "deepseek-ai/deepseek-math-7b-instruct"
-    assert nosft.section("sft")["training"]["max_seq_length"] == 1024
+    ds = RunConfig.from_file(CONFIGS / "runs" / "deepseekmath_exp1.yaml")
+    assert ds.section("sft")["training"]["max_seq_length"] == 1024
 
 
 def test_data_config_loads():

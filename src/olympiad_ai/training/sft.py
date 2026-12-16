@@ -80,17 +80,6 @@ def tokenize_batch(examples, system_prompt, tokenizer, max_length, completion_on
     return {"input_ids": full["input_ids"], "attention_mask": full["attention_mask"], "labels": labels}
 
 
-def _filter_by_rating(ds, data_section: dict, name: str):
-    lo, hi = data_section.get("quality_rating_min"), data_section.get("quality_rating_max")
-    col = data_section.get("quality_rating_column", "reasoning_quality_rating")
-    if (lo is None and hi is None) or col not in ds.column_names:
-        return ds
-    lo, hi = int(lo or 1), int(hi or 10)
-    out = ds.filter(lambda r: lo <= int(r[col]) <= hi, desc=f"{name}: rating filter")
-    log.info("%s: %d -> %d rows after rating filter [%d, %d]", name, len(ds), len(out), lo, hi)
-    return out
-
-
 def train_sft(cfg: RunConfig) -> str:
     """Run SFT for ``cfg`` and return the output directory."""
     from datasets import load_from_disk
@@ -112,8 +101,7 @@ def train_sft(cfg: RunConfig) -> str:
         torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
 
     splits = load_from_disk(splits_path)
-    train_raw = _filter_by_rating(splits["train"], sft.get("data", {}), "train")
-    val_raw = _filter_by_rating(splits["val"], sft.get("data", {}), "val")
+    train_raw, val_raw = splits["train"], splits["val"]
 
     tok = load_tokenizer(init_from, padding_side="right")
     tok_kwargs = dict(

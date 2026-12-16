@@ -5,7 +5,7 @@
 | `reported_results.csv` | Every configuration's pass@1 and maj@8 on the 50-problem test set, as reported in the final report (Tables 4–5). The README tables, the figure and `tests/test_reported_results.py` all read this file. |
 
 ```bash
-python scripts/plot_results.py       # Markdown table with 95% Wilson CIs, plus docs/figures/results.{png,svg}
+python scripts/plot_results.py       # Markdown table with 95% Wilson CIs, plus docs/figures/results.png
 ```
 
 The raw per-run JSON reports (`evaluation_report_*.json`, `mining_report_*.json`) are on the project's Google Drive. To rebuild a summary from them:

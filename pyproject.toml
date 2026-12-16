@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "olympiad-ai"
-version = "2.0.0"
+version = "1.0.0"
 description = "SFT + GRPO (RLVR) fine-tuning of open LLMs for olympiad-style integer-answer math"
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -18,8 +18,7 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from olympiad_ai.evaluation.metrics import format_rate  # noqa: E402
+from olympiad_ai.evaluation.metrics import format_rate
 
 FIELDS = ["label", "model_key", "experiment", "stage", "split", "dataset_path", "checkpoint",
           "pass1", "pass1_n", "maj", "maj_k", "maj_n", "format_valid", "agreement", "file"]  # fmt: skip

@@ -17,7 +17,7 @@ format:
 	ruff check --fix src tests scripts
 	ruff format src tests scripts
 
-figures:            ## results table + docs/figures/results.{png,svg}
+figures:            ## results table + docs/figures/results.png
 	python scripts/plot_results.py
 
 paper:              ## build paper/main.pdf (needs a TeX distribution with latexmk)
