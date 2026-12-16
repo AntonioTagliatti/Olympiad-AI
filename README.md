@@ -7,6 +7,8 @@
 
 **Lauren Proctor, Antonio Tagliatti**, Northeastern University (Khoury College), 2026
 
+> **Audited and revised, December 2026.** After the project ended, the codebase was audited line by line and refactored into a tested package. The audit found several bugs that affect how the original results should be read; they are fixed in the code and documented in the [post-hoc analysis](docs/postmortem.md). Reported numbers come from the original runs. The code that produced them is preserved at tag [`v1-colab`](https://github.com/AntonioTagliatti/Olympiad-AI/tree/v1-colab).
+
 We post-train **Qwen3-8B** and **DeepSeek-Math-7B-Instruct** to solve olympiad problems with integer answers ([AIMO](https://www.kaggle.com/competitions/ai-mathematical-olympiad-progress-prize-3) format). The pipeline has four stages:
 
 1. QLoRA supervised fine-tuning on quality-filtered [OpenMathReasoning](https://huggingface.co/datasets/nvidia/OpenMathReasoning) traces.
@@ -20,13 +22,13 @@ Training ran on single Colab A100/H100 GPUs.
 
 ## Key findings
 
-1. **RL on mined failures recovered what SFT broke.** GRPO raised pass@1 over its SFT starting point in all 6 SFT → GRPO pairs, and maj@8 in 5 of 6. The largest jump was Qwen SFT V2 → GRPO, from 0.06 to 0.30 pass@1. For the quality 1–3 runs this recovery is robust to the small sample: exact McNemar $p \le 0.021$ in every scenario consistent with the reported counts.
+1. **RL on mined failures recovered what SFT broke.** GRPO raised pass@1 over its SFT starting point in all 6 SFT → GRPO pairs, and maj@8 in 5 of 6. The largest jump was Qwen SFT V2 → GRPO, from 0.06 to 0.30 pass@1. For the quality 1–3 runs this recovery is robust to the small sample: exact McNemar $`p \le 0.021`$ in every scenario consistent with the reported counts.
 2. **SFT alone never beat the base model.** The quality-filtered SFT V2 recipe collapsed both models to 0–6% pass@1, regardless of quality band. A post-hoc code review traced this to **a missing end-of-sequence token** in the SFT targets. The model never learned to stop after `FINAL_ANSWER:`, so it kept generating, and the evaluator scored the *last* answer it invented. This is fixed in v2 ([analysis](docs/postmortem.md#a6-sft-v2-collapsed-accuracy)).
 3. **Generalist vs. specialist.** Qwen3-8B improved from 0.18 to **0.30** pass@1 (best run, 450 mined problems). DeepSeek-Math, which was already math-specialised, never regained its zero-shot 0.32.
 4. **More mined data trended better.** With the same SFT checkpoint, a 450-problem mining pool beat a 150-problem pool, 0.30 / 0.36 against 0.26 / 0.34. That is only 2 and 1 problems, so it is not statistically distinguishable.
-5. **Our GRPO configuration was signal-starved, and we can quantify it.** With group size $G=2$, the group-normalized advantage is $\pm 1/\sqrt2$ whenever the two rewards differ, so the reward magnitudes only matter through their ordering. If the per-sample accuracy is $p$, a fraction $\ge p^2+(1-p)^2$ of groups give zero policy gradient. On mined problems that is above 80% at $p = 0.1$ ([derivation](docs/methodology.md#61-two-consequences-of-g--2)).
+5. **Our GRPO configuration was signal-starved, and we can quantify it.** With group size $`G=2`$, the group-normalized advantage is $`\pm 1/\sqrt2`$ whenever the two rewards differ, so the reward magnitudes only matter through their ordering. If the per-sample accuracy is $`p`$, a fraction $`\ge p^2+(1-p)^2`$ of groups give zero policy gradient. On mined problems that is above 80% at $`p = 0.1`$ ([derivation](docs/methodology.md#61-two-consequences-of-g--2)).
 
-**Statistical caveats.** Every model was scored on the same 50 test rows, so one problem is worth 2 points. The large effects (the SFT V2 collapse and the GRPO recovery) survive paired testing. The Qwen gain from base 0.18 to best 0.30 does not necessarily survive: under an exact McNemar test, $p=0.03$ at 6–0 discordant pairs but $0.11$ at 8–2, and v1 stored aggregates only. The SFT learning rate was also tuned on rows that overlap the test set ([A7](docs/postmortem.md#a7-the-learning-rate-was-selected-on-the-test-split)). v2 tunes on `val` and saves per-problem predictions.
+**Statistical caveats.** Every model was scored on the same 50 test rows, so one problem is worth 2 points. The large effects (the SFT V2 collapse and the GRPO recovery) survive paired testing. The Qwen gain from base 0.18 to best 0.30 does not necessarily survive: under an exact McNemar test, $`p=0.03`$ at 6–0 discordant pairs but $`0.11`$ at 8–2, and v1 stored aggregates only. The SFT learning rate was also tuned on rows that overlap the test set ([A7](docs/postmortem.md#a7-the-learning-rate-was-selected-on-the-test-split)). v2 tunes on `val` and saves per-problem predictions.
 
 ## Results
 
@@ -71,13 +73,13 @@ flowchart LR
 
 | Stage | Definition | Code |
 |---|---|---|
-| Quality score | $S = 45\,\mathbb 1[\text{aligned}] + 20(1-\tfrac c3)_+ + 15\min(1,\tfrac\kappa2) + 10\,\mathbb 1[\text{length ok}] + 10(1-\tfrac\rho{0.35})_+$, rating $=\text{clip}(11-\text{round}(S/10),1,10)$ | [`data/quality.py`](src/olympiad_ai/data/quality.py) |
+| Quality score | $`S = 45\cdot\mathbf{1}[\text{aligned}] + 20\max(0, 1-\frac{c}{3}) + 15\min(1, \frac{\kappa}{2}) + 10\cdot\mathbf{1}[\text{length ok}] + 10\max(0, 1-\frac{\rho}{0.35})`$, rating $`= \mathrm{clip}(11-\mathrm{round}(S/10), 1, 10)`$ | [`data/quality.py`](src/olympiad_ai/data/quality.py) |
 | Split | By unique problem (seed 42), so no problem appears in two splits | [`data/filters.py`](src/olympiad_ai/data/filters.py) |
-| SFT | Completion-only NLL, QLoRA (NF4 base, LoRA $r=16$, $\alpha=32$, all projections), $\eta=1.8\times10^{-5}$ from Optuna | [`training/sft.py`](src/olympiad_ai/training/sft.py) |
-| Mining | Keep $x$ if majority wrong ∨ agreement < 0.5 ∨ validity < 0.5 ∨ no valid answer, over $k=8$ samples | [`evaluation/mine.py`](src/olympiad_ai/evaluation/mine.py) |
-| Reward | $R = \lbrace +1, 0, -1\rbrace_{\text{correct / wrong / none}} \pm 0.2_{\text{format}} \pm 0.1_{\text{range}}$ | [`training/rewards.py`](src/olympiad_ai/training/rewards.py) |
-| GRPO | Group-normalized advantage, KL $\beta=0.04$, $G=2$, 256 completion tokens, $\eta=5\times10^{-6}$ | [`training/grpo.py`](src/olympiad_ai/training/grpo.py) |
-| Evaluation | Greedy pass@1; maj@8 at $T=0.7$; Wilson CIs; exact McNemar for paired comparisons | [`evaluation/`](src/olympiad_ai/evaluation) |
+| SFT | Completion-only NLL, QLoRA (NF4 base, LoRA $`r=16`$, $`\alpha=32`$, all projections), $`\eta=1.8\times10^{-5}`$ from Optuna | [`training/sft.py`](src/olympiad_ai/training/sft.py) |
+| Mining | Keep $`x`$ if majority wrong ∨ agreement < 0.5 ∨ validity < 0.5 ∨ no valid answer, over $`k=8`$ samples | [`evaluation/mine.py`](src/olympiad_ai/evaluation/mine.py) |
+| Reward | $`R = \lbrace +1, 0, -1\rbrace_{\text{correct / wrong / none}} \pm 0.2_{\text{format}} \pm 0.1_{\text{range}}`$ | [`training/rewards.py`](src/olympiad_ai/training/rewards.py) |
+| GRPO | Group-normalized advantage, KL $`\beta=0.04`$, $`G=2`$, 256 completion tokens, $`\eta=5\times10^{-6}`$ | [`training/grpo.py`](src/olympiad_ai/training/grpo.py) |
+| Evaluation | Greedy pass@1; maj@8 at $`T=0.7`$; Wilson CIs; exact McNemar for paired comparisons | [`evaluation/`](src/olympiad_ai/evaluation) |
 
 Full equations and hyperparameters are in **[docs/methodology.md](docs/methodology.md)**, and the paper is at **[paper/main.pdf](paper/main.pdf)**. Every stage shares one prompt template and one answer parser, so the RL reward and the evaluation metric agree on what "the answer" is. Tests enforce this.
 
@@ -89,7 +91,7 @@ The GPU runs cannot be repeated cheaply, so after the project we reviewed the or
 |---|---|---|
 | SFT targets had no EOS; the evaluator scores the *last* `FINAL_ANSWER` | Most likely cause of the SFT V2 collapse | Fixed (`append_eos`), tested |
 | GRPO reward parsed the *first* answer tag, evaluation the *last* | The reward and the metric could disagree on what the answer was | One shared parser |
-| $G=2$ group size, 256-token completions on mined (hard) prompts | Mostly zero-variance groups and a weak RL signal | Analysed; recommend $G\ge8$ |
+| $`G=2`$ group size, 256-token completions on mined (hard) prompts | Mostly zero-variance groups and a weak RL signal | Analysed; recommend $`G\ge8`$ |
 | Evaluation set drawn from the V1 split | Possible train/test overlap for V2 models | CPU check: `scripts/check_split_overlap.py` |
 | Optuna trials scored on the test split | Learning rate selected partly on the evaluation problems | v2 tunes on `val` |
 | Qwen3 prompted without its chat template, 512-token budget | Zero-shot Qwen likely understated | Documented |

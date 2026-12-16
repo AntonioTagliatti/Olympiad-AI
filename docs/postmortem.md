@@ -44,7 +44,7 @@ GRPO only learns from prompts whose completions receive *different* rewards: rew
 2. **The prompts were mined because the model fails them.** For many of them, both completions will be wrong.
 3. **`max_completion_length: 256`.** SFT trained on solutions up to 2048 tokens and evaluation allows 512, so many RL completions were probably cut off before the `FINAL_ANSWER:` line. Both would then score -1.3.
 
-Two consequences follow exactly at $G=2$ ([methodology §6.1](methodology.md#61-two-consequences-of-g--2)). First, whenever the two rewards differ, the normalized advantages are $\pm1/\sqrt2$, so the carefully weighted reward terms act only through their ordering. Second, the fraction of zero-variance groups is $\sum_c q_c^2 \ge p^2+(1-p)^2$, which is above 80% for a per-sample accuracy of $p=0.1$.
+Two consequences follow exactly at $`G=2`$ ([methodology §6.1](methodology.md#61-two-consequences-of-g--2)). First, whenever the two rewards differ, the normalized advantages are $`\pm1/\sqrt2`$, so the carefully weighted reward terms act only through their ordering. Second, the fraction of zero-variance groups is $`\sum_c q_c^2 \ge p^2+(1-p)^2`$, which is above 80% for a per-sample accuracy of $`p=0.1`$.
 
 The training set was also small: at most 150 mined prompts (450 in the large run) for one epoch, at an effective batch size of 4.
 
@@ -79,11 +79,11 @@ Contributing factors:
 
 ### A7. The learning rate was selected on the test split
 
-v1's Optuna script scored each trial with the evaluation stage, and the evaluation split defaults to `test`. Trials were scored on the first 100 test rows and pass@1, and the final results use the first 50 rows of the same split. So the 50 evaluation problems were part of the tuning objective. Only one hyperparameter carried over (the learning rate, $1.80\times10^{-5}$) and the search was small, so the bias is probably modest. Still, it is selection on the test set, and SFT results should be read as slightly optimistic. **Fixed in v2:** `tune_sft(..., split="val")` is the default.
+v1's Optuna script scored each trial with the evaluation stage, and the evaluation split defaults to `test`. Trials were scored on the first 100 test rows and pass@1, and the final results use the first 50 rows of the same split. So the 50 evaluation problems were part of the tuning objective. Only one hyperparameter carried over (the learning rate, $`1.80\times10^{-5}`$) and the search was small, so the bias is probably modest. Still, it is selection on the test set, and SFT results should be read as slightly optimistic. **Fixed in v2:** `tune_sft(..., split="val")` is the default.
 
 ### A8. "50 problems" means 50 rows
 
-Evaluation takes the first 50 *rows* of the test split without deduplicating by problem. The split is problem-level, but a problem can have several solution rows, so the 50 rows may cover slightly fewer than 50 distinct problems. Duplicates count twice, which widens the true uncertainty a little beyond the Wilson intervals. **Cheap check:** count unique `problem` values in the first 50 rows of `splits/100000` test. **Next time:** deduplicate before taking the first $n$.
+Evaluation takes the first 50 *rows* of the test split without deduplicating by problem. The split is problem-level, but a problem can have several solution rows, so the 50 rows may cover slightly fewer than 50 distinct problems. Duplicates count twice, which widens the true uncertainty a little beyond the Wilson intervals. **Cheap check:** count unique `problem` values in the first 50 rows of `splits/100000` test. **Next time:** deduplicate before taking the first $`n`$.
 
 ### A9. Provenance of the SFT V1 checkpoints
 
