@@ -1,8 +1,0 @@
-\begin{abstract}
-\noindent
-We study how much a two-stage post-training pipeline---QLoRA supervised fine-tuning (SFT) followed by Group Relative Policy Optimization (GRPO) on problems mined from the model's own failures---improves open 7--8B language models on olympiad-style problems with integer answers in $[0, 99999]$, the format of the AI Mathematical Olympiad (AIMO).
-Using NVIDIA's OpenMathReasoning corpus, we filter for single-integer answers, score every reference solution with a transparent heuristic quality rating, split by unique problem to prevent leakage, and train Qwen3-8B and DeepSeekMath-7B-Instruct under two SFT recipes and three RL data budgets.
-On a fixed 50-problem held-out test set, the best Qwen3-8B configuration raises \passone{} from $0.18$ to $0.30$ and \majk{} from $0.32$ to $0.36$; DeepSeekMath-7B starts higher ($0.32$ \passone{}) and no post-trained variant recovers its zero-shot accuracy.
-Three patterns are consistent across the grid: GRPO raises \passone{} over its SFT starting point in all six SFT$\to$GRPO pairs, SFT alone never exceeds the base model, and a quality-filtered SFT recipe collapses both models to $0$--$6\%$ \passone{} irrespective of the quality threshold.
-We are explicit about what $n=50$ can and cannot support: we report Wilson intervals, show that the headline Qwen gain is significant under an exact paired test only if few base-solved problems were lost, and give a post-hoc code audit that identifies a concrete mechanism for the SFT collapse (training targets without an end-of-sequence token, combined with last-tag answer extraction) together with a derivation showing why GRPO with two samples per prompt on mined failures yields mostly zero-gradient groups.
-\end{abstract}
