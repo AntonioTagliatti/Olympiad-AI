@@ -109,7 +109,7 @@ tests/
 
 ## Contributions
 
-**Lauren Proctor** built data preprocessing and splitting, the SFT V1/V2 pipelines, the evaluation scripts, and the results analysis. **Antonio Tagliatti** built the failure-mining and GRPO stages, ran the hyperparameter tuning and experiment management, maintained the repository, and did the post-hoc code review and v2 restructure.
+Both authors built the SFT V1/V2 pipelines. **Lauren Proctor** built data preprocessing and splitting, the evaluation scripts, and the results analysis. **Antonio Tagliatti** built the failure-mining and GRPO stages, ran the hyperparameter tuning and experiment management, maintained the repository, and did the post-hoc code review and v2 restructure.
 
 ## Citation
 
